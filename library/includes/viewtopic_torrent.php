@@ -104,7 +104,7 @@ function render_torrent_block(array $t_data, int $poster_id, array $is_auth, int
 
     if (!$tor_reged) {
         $unregisteredTorrentList[] = [
-            'DOWNLOAD_NAME' => htmlCHR($display_name),
+            'DOWNLOAD_NAME' => $display_name,
             'TRACKER_LINK' => $tracker_link,
 
             'S_UPLOAD_IMAGE' => $upload_image,
@@ -198,7 +198,7 @@ function render_torrent_block(array $t_data, int $poster_id, array $is_auth, int
             ]);
         } else {
             $torrentItem = [
-                'DOWNLOAD_NAME' => htmlCHR($display_name),
+                'DOWNLOAD_NAME' => $display_name,
                 'TRACKER_LINK' => $tracker_link,
                 'TOR_SILVER_GOLD' => $tor_type,
                 'TOR_TYPE' => is_gold($tor_type),

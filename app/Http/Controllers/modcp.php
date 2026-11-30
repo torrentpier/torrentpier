@@ -668,7 +668,7 @@ switch ($mode) {
 
         template()->assign_vars([
             'TPL_MODCP_IP' => true,
-            'IP' => htmlCHR($ip_this_post),
+            'IP' => $ip_this_post,
             'U_LOOKUP_IP' => !$no_lookup ? 'modcp?mode=ip&amp;' . POST_POST_URL . "={$post_id}&amp;" . POST_TOPIC_URL . "={$topic_id}&amp;rdns=" . urlencode($ip_this_post) . '&amp;sid=' . userdata('session_id') : '',
         ]);
         unset($no_lookup);
@@ -698,7 +698,7 @@ switch ($mode) {
 
                 $iprowList[] = [
                     'ROW_CLASS' => !($i % 2) ? 'row4' : 'row5',
-                    'IP' => htmlCHR($ip),
+                    'IP' => $ip,
                     'POSTS' => $row['postings'],
                     'U_LOOKUP_IP' => !$no_lookup ? 'modcp?mode=ip&amp;' . POST_POST_URL . "={$post_id}&amp;" . POST_TOPIC_URL . "={$topic_id}&amp;rdns=" . urlencode($ip) . '&amp;sid=' . userdata('session_id') : '',
                 ];

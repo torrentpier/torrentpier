@@ -371,7 +371,7 @@ foreach ($profile_fields as $field => $can_edit) {
                     }
                 }
             }
-            $tp_data['USER_BIRTHDAY'] = htmlCHR((string)($pr_data['user_birthday'] ?? ''));
+            $tp_data['USER_BIRTHDAY'] = (string)($pr_data['user_birthday'] ?? '');
             break;
 
             /**
@@ -484,7 +484,7 @@ foreach ($profile_fields as $field => $can_edit) {
                 $pr_data['user_from'] = $from;
                 $db_data['user_from'] = (string)$from;
             }
-            $tp_data['USER_FROM'] = htmlCHR($pr_data['user_from']);
+            $tp_data['USER_FROM'] = $pr_data['user_from'];
             $tp_data['COUNTRY_SELECTED'] = render_flag($pr_data['user_from']);
             $tp_data['COUNTRY_SELECT'] = build_select('user_from', array_flip(Countries::all()), $pr_data['user_from']);
             $tp_data['CHECKED_MANUAL_COUNTRY'] = ($tp_data['COUNTRY_SELECTED'] === $pr_data['user_from']) ? 'checked' : '';
@@ -548,7 +548,7 @@ foreach ($profile_fields as $field => $can_edit) {
                 $pr_data['user_twitter'] = $twitter;
                 $db_data['user_twitter'] = (string)$twitter;
             }
-            $tp_data['USER_TWITTER'] = htmlCHR($pr_data['user_twitter']);
+            $tp_data['USER_TWITTER'] = $pr_data['user_twitter'];
             break;
 
             /**

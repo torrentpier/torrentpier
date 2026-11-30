@@ -732,7 +732,7 @@ if ($mode == 'newtopic' || $post_data['first_post']) {
             template()->assign_vars([
                 'FILE_ATTACHED' => true,
                 'ATTACH_ROW' => [[
-                    'FILE_NAME' => htmlCHR(TorrentPier\Attachment::getDownloadFilename($topic_id, $post_info['topic_title'])),
+                    'FILE_NAME' => TorrentPier\Attachment::getDownloadFilename($topic_id, $post_info['topic_title']),
                     'ATTACH_FILENAME' => $topic_id,
                     'U_VIEW_ATTACHMENT' => $dl_url,
                 ]],
