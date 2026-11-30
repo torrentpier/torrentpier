@@ -92,7 +92,7 @@ class CleanupCommand extends Command
         // Find items that exist
         $toDelete = [];
         foreach (self::CLEANUP_ITEMS as $item) {
-            $path = BB_ROOT . $item;
+            $path = BB_PATH . '/' . $item;
             if (files()->exists($path)) {
                 $toDelete[] = $item;
             }
@@ -107,7 +107,7 @@ class CleanupCommand extends Command
         // Show what will be deleted
         $this->section('Files to be removed');
         foreach ($toDelete as $item) {
-            $path = BB_ROOT . $item;
+            $path = BB_PATH . '/' . $item;
             $type = files()->isDirectory($path) ? '<comment>dir</comment> ' : '<info>file</info>';
             $this->line("  {$type} {$item}");
         }
@@ -135,7 +135,7 @@ class CleanupCommand extends Command
         $failed = 0;
 
         foreach ($toDelete as $item) {
-            $path = BB_ROOT . $item;
+            $path = BB_PATH . '/' . $item;
 
             try {
                 if (files()->isDirectory($path)) {

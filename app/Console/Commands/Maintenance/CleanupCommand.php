@@ -69,12 +69,12 @@ class CleanupCommand extends AbstractMaintenanceCommand
 
         $postsCacheConfig = $clearAllPostsCache
             ? 'ALL (--all-posts-cache)'
-            : 'posts_cache_days_keep: ' . ($this->config->get('posts_cache_days_keep') ?: 'disabled');
+            : 'posts_cache_days_keep: ' . ($this->config->get('forum.posts_cache_days_keep') ?: 'disabled');
 
         $this->table(
             ['Type', 'Records', 'Configuration'],
             [
-                ['Old poll votes', number_format($stats['poll_users']), 'poll_max_days: ' . ($this->config->get('poll_max_days') ?: 'disabled')],
+                ['Old poll votes', number_format($stats['poll_users']), 'poll_max_days: ' . ($this->config->get('forum.poll_max_days') ?: 'disabled')],
                 ['Expired password requests', number_format($stats['password_requests']), '7 days old'],
                 ['Post HTML cache', number_format($stats['posts_cache']), $postsCacheConfig],
             ],
@@ -155,7 +155,7 @@ class CleanupCommand extends AbstractMaintenanceCommand
         ];
 
         // Poll users older than poll_max_days
-        $pollMaxDays = (int)$this->config->get('poll_max_days');
+        $pollMaxDays = (int)$this->config->get('forum.poll_max_days');
         if ($pollMaxDays > 0) {
             $cutoff = TIMENOW - 86400 * $pollMaxDays;
             $stats['poll_users'] = $this->database->table(BB_POLL_USERS)
@@ -176,7 +176,7 @@ class CleanupCommand extends AbstractMaintenanceCommand
             $stats['posts_cache'] = $this->database->table(BB_POSTS_HTML)->count('*');
         } else {
             // Only older than posts_cache_days_keep
-            $postsCacheDays = (int)$this->config->get('posts_cache_days_keep');
+            $postsCacheDays = (int)$this->config->get('forum.posts_cache_days_keep');
             if ($postsCacheDays > 0) {
                 $row = $this->database->fetch_row('SELECT COUNT(*) as cnt FROM ' . BB_POSTS_HTML . " WHERE post_html_time < DATE_SUB(NOW(), INTERVAL {$postsCacheDays} DAY)");
                 $stats['posts_cache'] = (int)($row['cnt'] ?? 0);
@@ -191,7 +191,7 @@ class CleanupCommand extends AbstractMaintenanceCommand
      */
     private function cleanPollUsers(): int
     {
-        $pollMaxDays = (int)$this->config->get('poll_max_days');
+        $pollMaxDays = (int)$this->config->get('forum.poll_max_days');
         if ($pollMaxDays <= 0) {
             return 0;
         }
@@ -255,7 +255,7 @@ class CleanupCommand extends AbstractMaintenanceCommand
             return $count;
         }
 
-        $postsCacheDays = (int)$this->config->get('posts_cache_days_keep');
+        $postsCacheDays = (int)$this->config->get('forum.posts_cache_days_keep');
         if ($postsCacheDays <= 0) {
             return 0;
         }

@@ -292,7 +292,7 @@ class DatabasePanel implements IBarPanel
      */
     private function cleanSql(string $sql): string
     {
-        $sql = preg_replace('#^(\s*)(/\*)(.*)(\*/)(\s*)#', '', $sql);
+        $sql = (string)preg_replace('#^\s*/\*.*?\*/\s*#s', '', $sql);
 
         return trim($sql);
     }

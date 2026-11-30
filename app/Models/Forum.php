@@ -48,7 +48,7 @@ use Illuminate\Support\Carbon;
  * @property bool $self_moderated
  * @property int $forum_parent
  * @property bool $show_on_index
- * @property bool $forum_display_sort
+ * @property int $forum_display_sort
  * @property bool $forum_display_order
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -91,7 +91,7 @@ class Forum extends Model
             'allow_porno_topic' => 'boolean',
             'self_moderated' => 'boolean',
             'show_on_index' => 'boolean',
-            'forum_display_sort' => 'boolean',
+            'forum_display_sort' => 'integer',
             'forum_display_order' => 'boolean',
         ];
     }

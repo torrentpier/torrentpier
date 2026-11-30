@@ -25,24 +25,30 @@ final class RemoveAttachModTables extends AbstractMigration
 
     public function up(): void
     {
-        // Safety check: Verify data migration has been completed
-        // Check if there are any topics with attach_ext_id = 0 that have torrents in an old system
-        $result = $this->fetchRow("
-            SELECT COUNT(*) as cnt
-            FROM bb_attachments_desc d
-            JOIN bb_attachments a ON d.attach_id = a.attach_id
-            JOIN bb_posts p ON a.post_id = p.post_id
-            JOIN bb_topics t ON p.topic_id = t.topic_id
-            WHERE d.extension = 'torrent'
-              AND p.post_id = t.topic_first_post_id
-              AND t.attach_ext_id = 0
-        ");
+        if (
+            $this->hasTable('bb_attachments_desc')
+            && $this->hasTable('bb_attachments')
+            && $this->hasTable('bb_posts')
+            && $this->hasTable('bb_topics')
+            && $this->table('bb_topics')->hasColumn('attach_ext_id')
+        ) {
+            $result = $this->fetchRow("
+                SELECT COUNT(*) as cnt
+                FROM bb_attachments_desc d
+                JOIN bb_attachments a ON d.attach_id = a.attach_id
+                JOIN bb_posts p ON a.post_id = p.post_id
+                JOIN bb_topics t ON p.topic_id = t.topic_id
+                WHERE d.extension = 'torrent'
+                  AND p.post_id = t.topic_first_post_id
+                  AND t.attach_ext_id = 0
+            ");
 
-        if ($result && $result['cnt'] > 0) {
-            throw new \RuntimeException(
-                "Cannot drop tables: {$result['cnt']} torrent(s) have not been migrated yet. " .
-                "Please run install/scripts/migrate_attachments.php first."
-            );
+            if ($result && $result['cnt'] > 0) {
+                throw new \RuntimeException(
+                    "Cannot drop tables: {$result['cnt']} torrent(s) have not been migrated yet. " .
+                    "Please run install/scripts/migrate_attachments.php first."
+                );
+            }
         }
 
         // Drop legacy tables
@@ -54,13 +60,15 @@ final class RemoveAttachModTables extends AbstractMigration
         }
 
         // Remove the attach_id column from bb_bt_torrents if it exists
-        $bt_torrents = $this->table('bb_bt_torrents');
-        if ($bt_torrents->hasColumn('attach_id')) {
-            if ($bt_torrents->hasIndex('attach_id')) {
-                $bt_torrents->removeIndex(['attach_id'])->save();
+        if ($this->hasTable('bb_bt_torrents')) {
+            $bt_torrents = $this->table('bb_bt_torrents');
+            if ($bt_torrents->hasColumn('attach_id')) {
+                if ($bt_torrents->hasIndex('attach_id')) {
+                    $bt_torrents->removeIndex(['attach_id'])->save();
+                }
+                $bt_torrents->removeColumn('attach_id')->save();
+                echo "Removed attach_id column from bb_bt_torrents\n";
             }
-            $bt_torrents->removeColumn('attach_id')->save();
-            echo "Removed attach_id column from bb_bt_torrents\n";
         }
     }
 

@@ -44,9 +44,11 @@ class HandleExceptions
         // Initialize Whoops error handler
         $whoops = $app->make(WhoopsManager::class);
         $whoops->init();
+        $app->instance(WhoopsManager::class, $whoops);
 
         // Initialize Tracy debug bar
         $tracy = $app->make(TracyBarManager::class);
         $tracy->init();
+        $app->instance(TracyBarManager::class, $tracy);
     }
 }

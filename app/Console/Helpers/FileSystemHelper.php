@@ -48,10 +48,14 @@ class FileSystemHelper
             );
 
             foreach ($iterator as $item) {
-                $path = $item->getRealPath();
+                $path = $item->getPathname();
                 $filename = $item->getFilename();
 
-                if ($item->isDir()) {
+                if ($item->isLink()) {
+                    if (!\in_array($filename, $exclude, true) && !@unlink($path)) {
+                        return false;
+                    }
+                } elseif ($item->isDir()) {
                     // Only remove empty directories (may fail if not empty - that's ok)
                     if (files()->isEmptyDirectory($path)) {
                         files()->deleteDirectory($path);
@@ -106,7 +110,7 @@ class FileSystemHelper
             );
 
             foreach ($iterator as $item) {
-                if ($item->isFile()) {
+                if (!$item->isLink() && $item->isFile()) {
                     $size += $item->getSize();
                 }
             }
@@ -138,7 +142,7 @@ class FileSystemHelper
             );
 
             foreach ($iterator as $item) {
-                if ($item->isFile()) {
+                if (!$item->isLink() && $item->isFile()) {
                     $count++;
                 }
             }
@@ -172,14 +176,19 @@ class FileSystemHelper
             );
 
             foreach ($iterator as $item) {
-                $path = $item->getRealPath();
+                $path = $item->getPathname();
+                $filename = $item->getFilename();
 
-                if ($item->isDir()) {
+                if ($item->isLink()) {
+                    if (!\in_array($filename, $exclude, true) && @unlink($path)) {
+                        $count++;
+                    }
+                } elseif ($item->isDir()) {
                     // Only remove empty directories
                     if (files()->isEmptyDirectory($path)) {
                         files()->deleteDirectory($path);
                     }
-                } elseif (!\in_array($item->getFilename(), $exclude, true)) {
+                } elseif (!\in_array($filename, $exclude, true)) {
                     if (files()->isFile($path) && files()->delete($path)) {
                         $count++;
                     }

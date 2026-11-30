@@ -38,7 +38,7 @@ use Illuminate\Support\Carbon;
  * @property int $user_opt
  * @property int $user_rank
  * @property int $avatar_ext_id
- * @property bool $user_gender
+ * @property int $user_gender
  * @property Carbon|null $user_birthday
  * @property string $user_email
  * @property string $user_twitter
@@ -67,6 +67,13 @@ class User extends Model
      */
     protected $guarded = [
         'user_id',
+        'user_active',
+        'user_password',
+        'user_newpasswd',
+        'user_actkey',
+        'user_actkey_time',
+        'autologin_id',
+        'user_level',
         'user_session_time',
         'user_lastvisit',
         'user_last_ip',
@@ -81,6 +88,10 @@ class User extends Model
         'user_opt',
         'user_rank',
         'avatar_ext_id',
+        'totp_secret',
+        'totp_enabled',
+        'totp_recovery_codes',
+        'totp_enabled_at',
     ];
 
     /**
@@ -93,6 +104,8 @@ class User extends Model
         'user_actkey',
         'user_newpasswd',
         'autologin_id',
+        'totp_secret',
+        'totp_recovery_codes',
     ];
 
     /**
@@ -115,7 +128,7 @@ class User extends Model
             'user_unread_privmsg' => 'integer',
             'user_opt' => 'integer',
             'user_rank' => 'integer',
-            'user_gender' => 'boolean',
+            'user_gender' => 'integer',
             'user_birthday' => 'date',
             'user_points' => 'decimal:2',
         ];

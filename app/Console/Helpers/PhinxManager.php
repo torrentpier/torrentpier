@@ -176,13 +176,14 @@ class PhinxManager
 
         return [
             'paths' => [
-                'migrations' => BB_ROOT . 'database/migrations',
+                'migrations' => BB_PATH . '/database/migrations',
             ],
             'environments' => [
                 'default_migration_table' => \defined('BB_MIGRATIONS') ? BB_MIGRATIONS : 'bb_migrations',
                 'default_environment' => $environment,
                 'production' => $dbConfig,
                 'local' => $dbConfig,
+                $environment => $dbConfig,
             ],
             'version_order' => 'creation',
         ];

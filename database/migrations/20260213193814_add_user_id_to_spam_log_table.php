@@ -10,7 +10,7 @@ final class AddUserIdToSpamLogTable extends AbstractMigration
     {
         $this->table('bb_spam_log')
             ->addColumn('user_id', 'integer', [
-                'signed' => false,
+                'signed' => true,
                 'null' => true,
                 'default' => null,
                 'after' => 'post_id',

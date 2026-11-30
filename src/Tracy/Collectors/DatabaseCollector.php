@@ -12,6 +12,7 @@ namespace TorrentPier\Tracy\Collectors;
 
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Database\Capsule\Manager as Capsule;
+use PDO;
 use Throwable;
 
 /**
@@ -209,13 +210,12 @@ class DatabaseCollector
                 return null;
             }
 
-            $result = DB()->connection->query("EXPLAIN $sql");
-            $rows = [];
-            while ($row = $result->fetch()) {
-                $rows[] = (array)$row;
+            $stmt = DB()->connection->getPdo()->query("EXPLAIN {$sql}");
+            if ($stmt === false) {
+                return null;
             }
 
-            return $rows;
+            return $stmt->fetchAll(PDO::FETCH_ASSOC);
         } catch (Throwable) {
             return null;
         }
@@ -241,9 +241,12 @@ class DatabaseCollector
                 return null;
             }
 
-            $results = $connection->select("EXPLAIN $sql");
+            $stmt = $connection->getPdo()->query("EXPLAIN {$sql}");
+            if ($stmt === false) {
+                return null;
+            }
 
-            return array_map(fn ($row) => (array)$row, $results);
+            return $stmt->fetchAll(PDO::FETCH_ASSOC);
         } catch (Throwable) {
             return null;
         }
@@ -254,19 +257,9 @@ class DatabaseCollector
      */
     private function prepareExplainSql(string $sql): ?string
     {
-        // Remove debug comments
-        $sql = preg_replace('#^(\s*)(/\*)(.*)(\*/)(\s*)#', '', $sql);
-        $sql = trim($sql);
+        $sql = trim((string)preg_replace('#^\s*/\*.*?\*/\s*#s', '', $sql));
 
-        // Convert UPDATE/DELETE to SELECT for EXPLAIN
-        if (preg_match('#UPDATE ([a-z0-9_]+).*?WHERE(.*)#si', $sql, $m)) {
-            $sql = "SELECT * FROM $m[1] WHERE $m[2]";
-        } elseif (preg_match('#DELETE FROM ([a-z0-9_]+).*?WHERE(.*)#si', $sql, $m)) {
-            $sql = "SELECT * FROM $m[1] WHERE $m[2]";
-        }
-
-        // Only EXPLAIN SELECT queries
-        if (!str_starts_with(strtoupper($sql), 'SELECT')) {
+        if (preg_match('/^SELECT\b/i', $sql) !== 1) {
             return null;
         }
 
@@ -286,11 +279,8 @@ class DatabaseCollector
      */
     private function canExplain(string $sql): bool
     {
-        $sql = trim(preg_replace('#^(\s*)(/\*)(.*)(\*/)(\s*)#', '', $sql));
-        $upper = strtoupper($sql);
+        $sql = trim((string)preg_replace('#^\s*/\*.*?\*/\s*#s', '', $sql));
 
-        return str_starts_with($upper, 'SELECT')
-            || str_starts_with($upper, 'UPDATE')
-            || str_starts_with($upper, 'DELETE');
+        return preg_match('/^SELECT\b/i', $sql) === 1;
     }
 }

@@ -87,10 +87,15 @@ class Emailer
         // Configure transport
         if (config()->get('mail.smtp.enabled')) {
             if (!empty(config()->get('mail.smtp.host'))) {
-                $sslType = config()->get('mail.smtp.ssl_type') ?: null;
+                $rawSslType = config()->get('mail.smtp.ssl_type');
+                $sslType = \is_bool($rawSslType) ? $rawSslType : match (strtolower(trim((string)$rawSslType))) {
+                    'ssl', 'smtps', 'true', '1' => true,
+                    'none', 'false', '0' => false,
+                    default => null,
+                };
                 $transport = new EsmtpTransport(
                     config()->get('mail.smtp.host'),
-                    config()->get('mail.smtp.port'),
+                    (int)config()->get('mail.smtp.port'),
                     $sslType,
                 )
                     ->setUsername(config()->get('mail.smtp.username'))
@@ -133,7 +138,10 @@ class Emailer
         try {
             $mailer->send($message);
         } catch (TransportExceptionInterface $e) {
-            bb_die('Failed sending email: ' . $e->getMessage());
+            if (\function_exists('bb_log')) {
+                bb_log('Failed sending email: ' . $e->getMessage() . LOG_LF, 'mail_errors');
+            }
+            bb_die('Failed sending email');
         }
 
         return true;

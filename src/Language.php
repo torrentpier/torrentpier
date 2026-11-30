@@ -71,8 +71,8 @@ class Language
         }
 
         // Determine language to use
-        if (empty($userLang)) {
-            $userLang = $this->config->get('default_lang', 'en');
+        if (empty($userLang) || preg_match('/^[a-z0-9_-]+$/i', $userLang) !== 1) {
+            $userLang = $this->config->get('localization.default_lang', 'en');
         }
 
         $this->currentLanguage = $userLang;
@@ -84,8 +84,9 @@ class Language
         $this->loadUserLanguage($userLang);
 
         // Set locale
-        $locale = $this->config->get("lang.{$userLang}.locale", 'en_US.UTF-8');
+        $locale = $this->config->get("localization.languages.{$userLang}.locale", 'en_US.UTF-8');
         setlocale(LC_ALL, $locale);
+        setlocale(LC_NUMERIC, 'C');
 
         $this->initialized = true;
     }
@@ -148,7 +149,7 @@ class Language
      */
     public function getAvailableLanguages(): array
     {
-        return $this->config->get('lang', []);
+        return $this->config->get('localization.languages', []);
     }
 
     /**
@@ -158,6 +159,10 @@ class Language
     {
         if (empty($language)) {
             $language = $this->currentLanguage;
+        }
+
+        if (preg_match('/^[a-z0-9_-]+$/i', $language) !== 1 || preg_match('/^[a-z0-9_-]+$/i', $filename) !== 1) {
+            return false;
         }
 
         $filepath = $this->findLangFile($language, $filename . '.php');
@@ -199,7 +204,7 @@ class Language
             $code = $this->currentLanguage;
         }
 
-        return $this->config->get("lang.{$code}.name", $code);
+        return $this->config->get("localization.languages.{$code}.name", $code);
     }
 
     /**
@@ -211,7 +216,7 @@ class Language
             $code = $this->currentLanguage;
         }
 
-        return $this->config->get("lang.{$code}.locale", 'en_US.UTF-8');
+        return $this->config->get("localization.languages.{$code}.locale", 'en_US.UTF-8');
     }
 
     /**
@@ -220,6 +225,10 @@ class Language
      */
     private function findLangFile(string $langCode, string $filename = 'main.php'): ?string
     {
+        if (preg_match('/^[a-z0-9_-]+$/i', $langCode) !== 1 || preg_match('/^[a-z0-9_-]+\.php$/i', $filename) !== 1) {
+            return null;
+        }
+
         $libraryFile = $this->libraryLangDir . '/' . $langCode . '/' . $filename;
         if (files()->isFile($libraryFile)) {
             return $libraryFile;
@@ -258,7 +267,7 @@ class Language
             $this->userLanguage = $lang;
         } else {
             // Fall back to default language if user language doesn't exist
-            $defaultFile = $this->findLangFile($this->config->get('default_lang', 'source'));
+            $defaultFile = $this->findLangFile($this->config->get('localization.default_lang', 'source'));
             if ($defaultFile) {
                 $lang = [];
                 require $defaultFile;

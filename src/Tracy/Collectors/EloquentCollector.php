@@ -12,6 +12,10 @@ declare(strict_types=1);
 
 namespace TorrentPier\Tracy\Collectors;
 
+use BackedEnum;
+use DateTimeInterface;
+use UnitEnum;
+
 /**
  * Collects Eloquent ORM query debug information
  */
@@ -82,6 +86,14 @@ class EloquentCollector
     private static function interpolateQuery(string $sql, array $bindings): string
     {
         foreach ($bindings as $binding) {
+            if ($binding instanceof BackedEnum) {
+                $binding = $binding->value;
+            } elseif ($binding instanceof UnitEnum) {
+                $binding = $binding->name;
+            } elseif ($binding instanceof DateTimeInterface) {
+                $binding = $binding->format('Y-m-d H:i:s');
+            }
+
             $value = match (true) {
                 $binding === null => 'NULL',
                 \is_bool($binding) => $binding ? '1' : '0',
@@ -89,7 +101,12 @@ class EloquentCollector
                 default => "'" . addslashes((string)$binding) . "'",
             };
 
-            $sql = preg_replace('/\?/', $value, $sql, 1);
+            $pos = strpos($sql, '?');
+            if ($pos === false) {
+                break;
+            }
+
+            $sql = substr_replace($sql, $value, $pos, 1);
         }
 
         return $sql;

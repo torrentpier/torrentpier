@@ -20,6 +20,7 @@ use Nette\Database\ResultSet;
 use Nette\Database\Structure;
 use PDO;
 use RuntimeException;
+use SplObjectStorage;
 
 /**
  * Modern Database class using Nette Database with backward compatibility
@@ -55,6 +56,7 @@ class Database
     private ?Explorer $explorer = null;
     private ?ResultSet $result = null;
     private int $last_affected_rows = 0;
+    private ?SplObjectStorage $fallbackStatements = null;
 
     public function __construct(array $cfg_values, string $server_name = 'db')
     {
@@ -257,6 +259,22 @@ class Database
             return false;
         }
 
+        if ($this->fallbackStatements !== null && $this->fallbackStatements->offsetExists($result)) {
+            $stmt = $this->fallbackStatements[$result];
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!$row) {
+                $this->fallbackStatements->offsetUnset($result);
+
+                return false;
+            }
+
+            if ($field_name) {
+                return $row[$field_name] ?? false;
+            }
+
+            return $row;
+        }
+
         try {
             $row = $result->fetch();
             if (!$row) {
@@ -275,30 +293,29 @@ class Database
         } catch (Exception $e) {
             // Check if this is a duplicate column error
             if (str_contains($e->getMessage(), 'Found duplicate columns')) {
-                // Log this as a problematic query that needs fixing
-                $this->debugger->logLegacyQuery($this->last_query ?? $this->cur_query ?? 'Unknown query', $e->getMessage());
+                $rawQuery = method_exists($result, 'getQueryString') ? $result->getQueryString() : '';
+                if (!$rawQuery) {
+                    $rawQuery = $this->cur_query ?: $this->last_query ?? '';
+                }
 
-                // Automatically retry by re-executing the query with direct PDO
-                // This bypasses Nette's duplicate column check completely
+                $this->debugger->logLegacyQuery($rawQuery ?: 'Unknown query', $e->getMessage());
+
                 try {
-                    // Extract the clean SQL query
-                    $cleanQuery = $this->last_query ?? $this->cur_query ?? '';
-                    // Remove Nette's debug comment
-                    $cleanQuery = preg_replace('#^(\s*)(/\*)(.*)(\*/)(\s*)#', '', $cleanQuery);
+                    $cleanQuery = preg_replace('#^\s*/\*.*?\*/\s*#s', '', $rawQuery);
 
                     if (!$cleanQuery) {
                         throw new RuntimeException('Could not extract clean query for PDO retry');
                     }
 
-                    // Execute directly with PDO to bypass Nette's column checking
                     $stmt = $this->connection->getPdo()->prepare($cleanQuery);
                     $stmt->execute();
+                    $this->fallbackStatements ??= new SplObjectStorage;
+                    $this->fallbackStatements[$result] = $stmt;
                     $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
-                    // PDO::FETCH_ASSOC automatically handles duplicate columns by keeping the last occurrence
-                    // which matches MySQL's behavior for SELECT t.*, f.* queries
-
                     if (!$row) {
+                        $this->fallbackStatements->offsetUnset($result);
+
                         return false;
                     }
 
@@ -308,7 +325,6 @@ class Database
 
                     return $row;
                 } catch (Exception $retryException) {
-                    // If PDO retry also fails, log and re-throw
                     $this->debugger->log_error($retryException);
 
                     throw $retryException;
@@ -760,7 +776,7 @@ class Database
      */
     public function get_lock(string $name, int $timeout = 0): mixed
     {
-        $lock_name = $this->get_lock_name($name);
+        $lock_name = $this->escape($this->get_lock_name($name));
         $timeout = (int)$timeout;
         $row = $this->fetch_row("SELECT GET_LOCK('{$lock_name}', {$timeout}) AS lock_result");
 
@@ -776,7 +792,7 @@ class Database
      */
     public function release_lock(string $name): mixed
     {
-        $lock_name = $this->get_lock_name($name);
+        $lock_name = $this->escape($this->get_lock_name($name));
         $row = $this->fetch_row("SELECT RELEASE_LOCK('{$lock_name}') AS lock_result");
 
         if ($row && $row['lock_result']) {
@@ -791,7 +807,7 @@ class Database
      */
     public function is_free_lock(string $name): mixed
     {
-        $lock_name = $this->get_lock_name($name);
+        $lock_name = $this->escape($this->get_lock_name($name));
         $row = $this->fetch_row("SELECT IS_FREE_LOCK('{$lock_name}') AS lock_result");
 
         return $row ? $row['lock_result'] : null;
@@ -873,11 +889,21 @@ class Database
         $is_admin = \defined('IS_ADMIN') && IS_ADMIN;
         $is_dev_mode = app()->isDebug();
 
+        $last_query = $this->cur_query ?: $this->last_query;
+
         // Build a meaningful error message
         if (!empty($error['message'])) {
-            $error_msg = "{$msg}: " . $error['message'];
-            if (!empty($error['code'])) {
-                $error_msg = "{$msg} ({$error['code']}): " . $error['message'];
+            if ($is_admin || $is_dev_mode) {
+                $error_msg = "{$msg}: " . $error['message'];
+                if (!empty($error['code'])) {
+                    $error_msg = "{$msg} ({$error['code']}): " . $error['message'];
+                }
+            } else {
+                $error_msg = "{$msg}: A database error occurred. Please contact the administrator if this problem persists.";
+                if (\function_exists('bb_log')) {
+                    $requestUri = PHP_SAPI === 'cli' ? 'CLI' : request()->getRequestUri();
+                    bb_log("Database Error ({$error['code']}): {$error['message']}\nRequest: " . $requestUri . LOG_LF . str_repeat('=', 30) . LOG_LF, 'user_db_errors');
+                }
             }
         } else {
             // Base error message for all users
@@ -912,8 +938,8 @@ class Database
                 }
 
                 // Query information
-                if ($this->cur_query) {
-                    $debug_info[] = 'Last Query: ' . substr($this->cur_query, 0, 200) . (\strlen($this->cur_query) > 200 ? '...' : '');
+                if ($last_query) {
+                    $debug_info[] = 'Last Query: ' . substr($last_query, 0, 200) . (\strlen($last_query) > 200 ? '...' : '');
                 } else {
                     $debug_info[] = 'Last Query: None';
                 }
@@ -952,8 +978,8 @@ class Database
         }
 
         // Add query context for debugging (but only for admins/developers)
-        if ($this->cur_query && ($is_admin || $is_dev_mode)) {
-            $error_msg .= "\nQuery: " . $this->cur_query;
+        if ($last_query && ($is_admin || $is_dev_mode)) {
+            $error_msg .= "\nQuery: " . $last_query;
         }
 
         if (\function_exists('bb_die')) {
@@ -1001,14 +1027,6 @@ class Database
     public function log_error(?Exception $exception = null): void
     {
         $this->debugger->log_error($exception);
-    }
-
-    /**
-     * Explain queries (delegated to debugger)
-     */
-    public function explain($mode, $html_table = '', array $row = []): mixed
-    {
-        return $this->debugger->explain($mode, $html_table, $row);
     }
 
     /**

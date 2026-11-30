@@ -327,19 +327,19 @@ class CheckCommand extends Command
     {
         $totalDeleted = 0;
 
-        // Delete posts without topics
-        $this->database->query('
-            DELETE p FROM ' . BB_POSTS . ' p
-            LEFT JOIN ' . BB_TOPICS . ' t ON t.topic_id = p.topic_id
-            WHERE t.topic_id IS NULL
-        ');
-        $totalDeleted += $this->database->affected_rows();
-
         // Delete topics without forums
         $this->database->query('
             DELETE t FROM ' . BB_TOPICS . ' t
             LEFT JOIN ' . BB_FORUMS . ' f ON f.forum_id = t.forum_id
             WHERE f.forum_id IS NULL
+        ');
+        $totalDeleted += $this->database->affected_rows();
+
+        // Delete posts without topics
+        $this->database->query('
+            DELETE p FROM ' . BB_POSTS . ' p
+            LEFT JOIN ' . BB_TOPICS . ' t ON t.topic_id = p.topic_id
+            WHERE t.topic_id IS NULL
         ');
         $totalDeleted += $this->database->affected_rows();
 

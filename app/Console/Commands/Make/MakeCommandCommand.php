@@ -54,13 +54,19 @@ class MakeCommandCommand extends Command
 
         $this->title('Create Command');
 
+        if (preg_match('/^[a-z][a-z0-9_-]*(:[a-z][a-z0-9_-]*)?$/', (string)$name) !== 1) {
+            $this->error('Invalid command name. Use lowercase letters, numbers, hyphens, underscores, and an optional colon.');
+
+            return self::FAILURE;
+        }
+
         // Parse command name to determine class name and directory
         $parts = explode(':', $name);
         $className = $this->generateClassName($parts);
         $subDir = \count($parts) > 1 ? ucfirst($parts[0]) : '';
 
         // Determine a file path
-        $baseDir = BB_ROOT . 'app/Console/Commands';
+        $baseDir = BB_PATH . '/app/Console/Commands';
         if ($subDir) {
             $dir = $baseDir . '/' . $subDir;
         } else {
@@ -145,6 +151,10 @@ class MakeCommandCommand extends Command
         string $commandName,
         string $description,
     ): string {
+        $exportedName = var_export($commandName, true);
+        $exportedDescription = var_export($description, true);
+        $docDescription = str_replace(['*/', "\r", "\n"], ['* /', ' ', ' '], $description);
+
         return <<<PHP
             <?php
             /**
@@ -163,11 +173,11 @@ class MakeCommandCommand extends Command
             use TorrentPier\\Console\\Commands\\Command;
 
             /**
-             * {$description}
+             * {$docDescription}
              */
             #[AsCommand(
-                name: '{$commandName}',
-                description: '{$description}'
+                name: {$exportedName},
+                description: {$exportedDescription}
             )]
             class {$className} extends Command
             {
@@ -180,7 +190,7 @@ class MakeCommandCommand extends Command
 
                 protected function execute(InputInterface \$input, OutputInterface \$output): int
                 {
-                    \$this->title('{$description}');
+                    \$this->title({$exportedDescription});
 
                     // Your command logic here
                     \$this->info('Command executed successfully!');

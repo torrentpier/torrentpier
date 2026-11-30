@@ -241,6 +241,10 @@ class SearchCommand extends AbstractRebuildCommand
      */
     private function processBatch(array $posts): void
     {
+        if (!\function_exists('add_search_words')) {
+            require_once INC_DIR . '/bbcode.php';
+        }
+
         $wordsSql = [];
 
         foreach ($posts as $row) {

@@ -33,7 +33,7 @@ use Illuminate\Support\Carbon;
  * @property int $post_edit_count
  * @property bool $user_post
  * @property string $mc_comment
- * @property bool $mc_type
+ * @property int $mc_type
  * @property int $mc_user_id
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -69,7 +69,7 @@ class Post extends Model
             'post_edit_time' => 'integer',
             'post_edit_count' => 'integer',
             'user_post' => 'boolean',
-            'mc_type' => 'boolean',
+            'mc_type' => 'integer',
             'mc_user_id' => 'integer',
         ];
     }

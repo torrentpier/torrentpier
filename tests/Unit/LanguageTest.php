@@ -90,12 +90,22 @@ describe('Language', function () {
 
         $config = Mockery::mock(Config::class);
         $config->shouldReceive('get')
-            ->with('lang', [])
+            ->with('localization.languages', [])
             ->andReturn($languages);
 
         $instance = new Language($config);
 
         expect($instance->getAvailableLanguages())->toBe($languages);
+    });
+
+    it('rejects path traversal in language code and filename', function () {
+        $config = Mockery::mock(Config::class);
+        $instance = new Language($config);
+
+        expect($instance->loadAdditionalFile('../main', 'en'))->toBeFalse()
+            ->and($instance->loadAdditionalFile('main', '../'))->toBeFalse()
+            ->and($instance->loadAdditionalFile('main', 'en/../../etc'))->toBeFalse()
+            ->and($instance->loadAdditionalFile('sub/file', 'en'))->toBeFalse();
     });
 
     afterEach(function () {

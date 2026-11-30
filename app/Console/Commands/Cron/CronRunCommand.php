@@ -100,7 +100,7 @@ class CronRunCommand extends Command
     private function runSpecificJobs(string $jobIds): int
     {
         // Validate: only digits and commas
-        if (!preg_match('/^[\d,]+$/', $jobIds)) {
+        if (!preg_match('/^\d+(,\d+)*$/', $jobIds)) {
             $this->error('Invalid job ID format. Use comma-separated numbers (e.g., 1,2,3)');
 
             return self::FAILURE;

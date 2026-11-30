@@ -13,7 +13,6 @@ declare(strict_types=1);
 namespace App\Bootstrap;
 
 use Dotenv\Dotenv;
-use Dotenv\Exception\InvalidPathException;
 use TorrentPier\Application;
 
 /**
@@ -63,15 +62,14 @@ class LoadEnvironmentVariables
         // Timezone
         date_default_timezone_set('UTC');
 
-        // Load .env file
-        try {
-            $dotenv = Dotenv::createMutable($app->basePath());
-            $dotenv->load();
-        } catch (InvalidPathException) {
-            if (!$app->runningInConsole()) {
-                die('Setup required: Run <code>php bull app:install</code> to configure TorrentPier');
-            }
-            // In CLI mode, allow running without .env for install command
+        $dotenv = Dotenv::createMutable($app->basePath());
+        $dotenv->safeLoad();
+
+        $hasDbHost = ($_ENV['DB_HOST'] ?? '') !== '' || (getenv('DB_HOST') ?: '') !== '';
+        $hasDbDatabase = ($_ENV['DB_DATABASE'] ?? '') !== '' || (getenv('DB_DATABASE') ?: '') !== '';
+
+        if (!$app->runningInConsole() && !is_file($app->basePath('.env')) && !$hasDbHost && !$hasDbDatabase) {
+            die('Setup required: Run <code>php bull app:install</code> to configure TorrentPier');
         }
     }
 }

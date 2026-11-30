@@ -201,15 +201,15 @@ class SeedInitialData extends AbstractMigration
         $this->table('bb_bt_users')->insert([
             [
                 'user_id' => -1,
-                'auth_key' => substr(md5(rand()), 0, 20)
+                'auth_key' => bin2hex(random_bytes(10))
             ],
             [
                 'user_id' => -746,
-                'auth_key' => substr(md5(rand()), 0, 20)
+                'auth_key' => bin2hex(random_bytes(10))
             ],
             [
                 'user_id' => 2,
-                'auth_key' => substr(md5(rand()), 0, 20)
+                'auth_key' => bin2hex(random_bytes(10))
             ]
         ])->saveData();
     }

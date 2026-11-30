@@ -142,6 +142,8 @@ class CronHelper
             return false;
         }
 
+        self::releaseDeadlock();
+
         if (files()->isFile(CRON_RUNNING)) {
             return false;
         }
@@ -151,7 +153,7 @@ class CronHelper
         }
 
         // Check interval
-        if (!$force && (TIMENOW - config()->get('cron.last_check') <= config()->get('cron.check_interval'))) {
+        if (!$force && (TIMENOW - (int)config()->get('cron_last_check') <= (int)config()->get('cron_check_interval'))) {
             return false;
         }
 

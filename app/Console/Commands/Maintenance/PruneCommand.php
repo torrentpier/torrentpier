@@ -247,9 +247,9 @@ class PruneCommand extends AbstractMaintenanceCommand
     private function getConfigInfo(string $type): string
     {
         return match ($type) {
-            'logs' => 'log_days_keep: ' . ($this->config->get('log_days_keep') ?: 'not set'),
+            'logs' => 'log_days_keep: ' . ($this->config->get('logging.log_days_keep') ?: 'not set'),
             'spam_log' => 'spam.logging.retention_days: ' . ($this->config->get('spam.logging.retention_days') ?: 'not set'),
-            'pm' => 'pm_days_keep: ' . ($this->config->get('pm_days_keep') ?: 'not set'),
+            'pm' => 'pm_days_keep: ' . ($this->config->get('forum.pm_days_keep') ?: 'not set'),
             'sessions' => 'user_session_duration: ' . $this->config->get('auth.sessions.user_duration') . 's',
             'search' => 'expires after 3 hours',
             default => '-',

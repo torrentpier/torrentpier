@@ -49,13 +49,16 @@ class PostObserver
             return;
         }
 
-        $post->loadMissing(['topic', 'text']);
+        $topicChanged = $post->wasChanged('topic_id');
+        if ($topicChanged) {
+            $post->load(['topic', 'text']);
+        }
 
         $this->manticore->upsertPost(
             post_id: $post->post_id,
-            post_text: null, // text changes handled by PostTextObserver
-            topic_title: $post->topic?->topic_title,
-            topic_id: $post->wasChanged('topic_id') ? $post->topic_id : null,
+            post_text: $topicChanged ? $post->text?->post_text : null,
+            topic_title: $topicChanged ? $post->topic?->topic_title : null,
+            topic_id: $topicChanged ? $post->topic_id : null,
             forum_id: $post->wasChanged('forum_id') ? $post->forum_id : null,
         );
     }

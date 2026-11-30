@@ -30,15 +30,17 @@ class ErrorHandlerServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        // Whoops error handler
-        $this->app->singleton(WhoopsManager::class, function () {
-            return new WhoopsManager;
-        });
+        if (!$this->app->bound(WhoopsManager::class)) {
+            $this->app->singleton(WhoopsManager::class, function () {
+                return new WhoopsManager;
+            });
+        }
 
-        // Tracy debug bar
-        $this->app->singleton(TracyBarManager::class, function () {
-            return new TracyBarManager;
-        });
+        if (!$this->app->bound(TracyBarManager::class)) {
+            $this->app->singleton(TracyBarManager::class, function () {
+                return new TracyBarManager;
+            });
+        }
 
         // Register aliases
         $this->app->alias(WhoopsManager::class, 'whoops');
