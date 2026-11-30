@@ -75,16 +75,15 @@ class Registry
             self::errorExit(htmlCHR(__('TORFILE_INVALID') . ': ' . $e->getMessage()));
         }
 
-        if (config()->get('bt_disable_dht')) {
-            $tor['info']['private'] = 1;
-            files()->put($filename, Bencode::encode($tor));
+        if (!\is_array($tor)) {
+            self::errorExit(__('TORFILE_INVALID'));
         }
 
         if (config()->get('bt_check_announce_url')) {
             $announce_urls = [];
             include INC_DIR . '/torrent_announce_urls.php';
 
-            $ann = $tor['announce'] ?? '';
+            $ann = isset($tor['announce']) && \is_string($tor['announce']) ? $tor['announce'] : '';
             $announce_urls['main_url'] = config()->get('bt_announce_url');
 
             if (!$ann || !\in_array($ann, $announce_urls)) {
@@ -94,96 +93,116 @@ class Registry
             unset($announce_urls);
         }
 
-        $info = $tor['info'] ?? [];
+        $info = $tor['info'] ?? null;
 
-        if (!isset($info['name'], $info['piece length'])) {
+        if (!\is_array($info) || !isset($info['name'], $info['piece length']) || !\is_string($info['name']) || !is_numeric($info['piece length']) || $info['piece length'] <= 0) {
             self::errorExit(__('TORFILE_INVALID'));
         }
 
-        // Check if torrent contains info_hash v2 or v1
-        if (isset($info['meta version'], $info['file tree'])) {
-            if ($info['meta version'] === 2 && \is_array($info['file tree'])) {
-                $bt_v2 = true;
-            }
+        $bt_v1 = isset($info['pieces']) && \is_string($info['pieces']);
+        $bt_v2 = isset($info['meta version'], $info['file tree'])
+            && $info['meta version'] === 2
+            && \is_array($info['file tree']);
+
+        if (!$bt_v1 && !$bt_v2) {
+            self::errorExit(__('TORFILE_INVALID'));
         }
 
-        if (isset($info['pieces'])) {
-            $bt_v1 = true;
-        }
-
-        if (config()->get('tracker.disabled_v1_torrents') && isset($bt_v1) && !isset($bt_v2)) {
+        if (config()->get('tracker.disabled_v1_torrents') && $bt_v1 && !$bt_v2) {
             self::errorExit(__('BT_V1_ONLY_DISALLOWED'));
         }
 
-        if (config()->get('tracker.disabled_v2_torrents') && !isset($bt_v1) && isset($bt_v2)) {
+        if (config()->get('tracker.disabled_v2_torrents') && !$bt_v1 && $bt_v2) {
             self::errorExit(__('BT_V2_ONLY_DISALLOWED'));
         }
 
-        // Getting info_hash v1
-        if (isset($bt_v1)) {
-            $info_hash = hash('sha1', Bencode::encode($info), true);
-            $info_hash_hex = bin2hex($info_hash);
-            $info_hash_where = "WHERE info_hash = UNHEX('{$info_hash_hex}')";
-        }
+        $totallen = 0.0;
 
-        // Getting info_hash v2
-        if (isset($bt_v2)) {
-            $info_hash_v2 = hash('sha256', Bencode::encode($info), true);
-            $info_hash_v2_hex = bin2hex($info_hash_v2);
-            $info_hash_where = "WHERE info_hash_v2 = UNHEX('{$info_hash_v2_hex}')";
-        }
-
-        // TorrServer integration
-        if (config()->get('services.torrserver.enabled')) {
-            $torrServer = new TorrServerAPI;
-            if ($torrServer->uploadTorrent($filename, TORRENT_MIMETYPE)) {
-                $torrServer->saveM3U($topic_id, bin2hex($info_hash ?? $info_hash_v2));
-            }
-        }
-
-        if ($row = DB()->fetch_row('SELECT topic_id FROM ' . BB_BT_TORRENTS . " {$info_hash_where} LIMIT 1")) {
-            $msg = \sprintf(__('BT_REG_FAIL_SAME_HASH'), TOPIC_URL . $row['topic_id']);
-            set_die_append_msg($forum_id, $topic_id);
-            bb_die($msg);
-        }
-
-        $totallen = 0;
-
-        if (isset($info['length'])) {
-            $totallen = (float)$info['length'];
-        } elseif (isset($bt_v1, $info['files']) && !isset($bt_v2) && \is_array($info['files'])) {
-            foreach ($info['files'] as $fn => $f) {
-                // Exclude padding files
-                if (!isset($f['attr']) || $f['attr'] !== 'p') {
-                    if (isset($f['length']) && is_numeric($f['length'])) {
-                        $totallen += $f['length'];
-                    } else {
+        if ($bt_v2) {
+            $fileTreeSize = function (array $array, int $depth = 0) use (&$fileTreeSize): float {
+                if ($depth > 64) {
+                    self::errorExit(__('TORFILE_INVALID'));
+                }
+                $size = 0.0;
+                foreach ($array as $value) {
+                    if (!\is_array($value)) {
                         self::errorExit(__('TORFILE_INVALID'));
                     }
-                }
-            }
-            $totallen = (float)$totallen;
-        } elseif (isset($bt_v2)) {
-            $fileTreeSize = function (array $array, string $name = '') use (&$fileTreeSize) {
-                $size = 0;
-                foreach ($array as $key => $value) {
                     if (!isset($value[''])) {
-                        $size += $fileTreeSize($value);
+                        $size += $fileTreeSize($value, $depth + 1);
                     } else {
-                        if (isset($value['']['length']) && is_numeric($value['']['length'])) {
-                            $size += $value['']['length'];
-                        } else {
+                        if (
+                            !\is_array($value[''])
+                            || !isset($value['']['length'])
+                            || !is_numeric($value['']['length'])
+                            || (float)$value['']['length'] < 0
+                        ) {
                             self::errorExit(__('TORFILE_INVALID'));
                         }
+                        $size += (float)$value['']['length'];
                     }
                 }
 
                 return $size;
             };
 
-            $totallen = (float)$fileTreeSize($info['file tree']);
-        } else {
-            self::errorExit(__('TORFILE_INVALID'));
+            $totallen = $fileTreeSize($info['file tree']);
+        }
+
+        if ($bt_v1) {
+            if (isset($info['length'])) {
+                if (!is_numeric($info['length']) || (float)$info['length'] < 0) {
+                    self::errorExit(__('TORFILE_INVALID'));
+                }
+                $v1len = (float)$info['length'];
+            } elseif (isset($info['files']) && \is_array($info['files'])) {
+                $v1len = 0.0;
+                foreach ($info['files'] as $f) {
+                    if (!\is_array($f)) {
+                        self::errorExit(__('TORFILE_INVALID'));
+                    }
+                    if (!isset($f['attr']) || $f['attr'] !== 'p') {
+                        if (!isset($f['length']) || !is_numeric($f['length']) || (float)$f['length'] < 0) {
+                            self::errorExit(__('TORFILE_INVALID'));
+                        }
+                        $v1len += (float)$f['length'];
+                    }
+                }
+            } else {
+                self::errorExit(__('TORFILE_INVALID'));
+            }
+
+            if (!$bt_v2) {
+                $totallen = $v1len;
+            }
+        }
+
+        if (config()->get('bt_disable_dht')) {
+            $tor['info']['private'] = 1;
+            $info['private'] = 1;
+            files()->put($filename, Bencode::encode($tor));
+        }
+
+        $hashConditions = [];
+
+        if ($bt_v1) {
+            $info_hash = hash('sha1', Bencode::encode($info), true);
+            $info_hash_hex = bin2hex($info_hash);
+            $hashConditions[] = "info_hash = UNHEX('{$info_hash_hex}')";
+        }
+
+        if ($bt_v2) {
+            $info_hash_v2 = hash('sha256', Bencode::encode($info), true);
+            $info_hash_v2_hex = bin2hex($info_hash_v2);
+            $hashConditions[] = "info_hash_v2 = UNHEX('{$info_hash_v2_hex}')";
+        }
+
+        $info_hash_where = 'WHERE ' . implode(' OR ', $hashConditions);
+
+        if ($row = DB()->fetch_row('SELECT topic_id FROM ' . BB_BT_TORRENTS . " {$info_hash_where} LIMIT 1")) {
+            $msg = \sprintf(__('BT_REG_FAIL_SAME_HASH'), TOPIC_URL . $row['topic_id']);
+            set_die_append_msg($forum_id, $topic_id);
+            bb_die($msg);
         }
 
         $size = \sprintf('%.0f', (float)$totallen);
@@ -203,6 +222,13 @@ class Registry
             self::errorExit(__('BT_REG_FAIL_SAME_HASH'));
         } catch (DriverException) {
             bb_die(__('BT_REG_FAIL'));
+        }
+
+        if (config()->get('services.torrserver.enabled')) {
+            $torrServer = new TorrServerAPI;
+            if ($torrServer->uploadTorrent($filename, TORRENT_MIMETYPE)) {
+                $torrServer->saveM3U($topic_id, bin2hex($info_hash ?? $info_hash_v2));
+            }
         }
 
         // Update tracker status
@@ -241,7 +267,7 @@ class Registry
     {
         $torrent = self::getTorrentInfo($topicId);
 
-        if ($mode == 'request') {
+        if ($mode === 'request') {
             if (!$torrent['tracker_status']) {
                 bb_die(__('BT_UNREGISTERED_ALREADY'));
             }

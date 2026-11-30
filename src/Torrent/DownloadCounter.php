@@ -10,6 +10,8 @@
 
 namespace TorrentPier\Torrent;
 
+use Throwable;
+
 /**
  * Counts unique torrent file downloads with daily limits.
  *
@@ -51,24 +53,36 @@ class DownloadCounter
         }
 
         $limit = $isPremium ? $this->dailyLimitPremium : $this->dailyLimit;
-        $dailyCount = $this->getDailyCount($userId);
 
-        // Check if limit exceeded
-        if ($dailyCount >= $limit) {
-            // Allow re-download of previously downloaded torrents
-            return (bool)($this->hasDownloaded($topicId, $userId));
+        DB()->query('START TRANSACTION');
+
+        try {
+            DB()->query('INSERT IGNORE INTO ' . BB_USER_DL_DAY . " (user_id, cnt) VALUES ({$userId}, 0)");
+            $row = DB()->fetch_row('SELECT cnt FROM ' . BB_USER_DL_DAY . " WHERE user_id = {$userId} FOR UPDATE");
+            $dailyCount = (int)($row['cnt'] ?? 0);
+
+            if ($dailyCount >= $limit) {
+                $allowed = $this->hasDownloaded($topicId, $userId);
+                DB()->query('COMMIT');
+
+                return $allowed;
+            }
+
+            $sql = 'INSERT IGNORE INTO ' . BB_TORRENT_DL . " (topic_id, user_id) VALUES ({$topicId}, {$userId})";
+            DB()->query($sql);
+
+            if (DB()->affected_rows() > 0) {
+                $this->incrementDailyCount($userId);
+            }
+
+            DB()->query('COMMIT');
+
+            return true;
+        } catch (Throwable $e) {
+            DB()->sql_query('ROLLBACK');
+
+            throw $e;
         }
-
-        // Record download (INSERT IGNORE for unique constraint)
-        $sql = 'INSERT IGNORE INTO ' . BB_TORRENT_DL . " (topic_id, user_id) VALUES ({$topicId}, {$userId})";
-        DB()->query($sql);
-
-        // If a new record was inserted, increment daily counter
-        if (DB()->affected_rows() > 0) {
-            $this->incrementDailyCount($userId);
-        }
-
-        return true;
     }
 
     /**

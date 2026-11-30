@@ -54,7 +54,7 @@ class ContentChecker
         $ip = $extra['ip'] ?? '';
         $email = $extra['email'] ?? '';
         $username = $extra['username'] ?? '';
-        $logId = $this->logger->log('content', $ip, $email, $username, $result, $userId ?: null);
+        $logId = $this->logger->log('content', $ip, $email, $username, $result, $userId > 0 ? $userId : null);
         $result->setLogId($logId);
 
         return $result;

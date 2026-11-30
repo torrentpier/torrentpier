@@ -89,10 +89,19 @@ class Sitemap
 
         $forums = forum_tree();
 
-        $not_forums_id = $forums['not_auth_forums']['guest_view'];
-        $ignore_forum_sql = $not_forums_id ? "WHERE forum_id NOT IN({$not_forums_id})" : '';
+        $conditions = [
+            'topic_allow_robots = 1',
+            'topic_status != ' . TOPIC_MOVED,
+        ];
 
-        $sql = DB()->sql_query('SELECT topic_id, topic_title, topic_last_post_time FROM ' . BB_TOPICS . ' ' . $ignore_forum_sql . ' ORDER BY topic_last_post_time ASC');
+        $not_forums_id = $forums['not_auth_forums']['guest_read'] ?? '';
+        if ($not_forums_id) {
+            $conditions[] = "forum_id NOT IN({$not_forums_id})";
+        }
+
+        $where_sql = 'WHERE ' . implode(' AND ', $conditions);
+
+        $sql = DB()->sql_query('SELECT topic_id, topic_title, topic_last_post_time FROM ' . BB_TOPICS . ' ' . $where_sql . ' ORDER BY topic_last_post_time ASC');
 
         while ($row = DB()->sql_fetchrow($sql)) {
             $topicUrls[] = [

@@ -41,17 +41,16 @@ class Passkey
         }
 
         $passkey_val = Str::random(BT_AUTH_KEY_LENGTH);
-        $old_passkey = self::get($userId);
+        $passkey_sql = DB()->escape($passkey_val);
 
-        if (!$old_passkey) {
-            // Create the first passkey
-            DB()->query('INSERT IGNORE INTO ' . BB_BT_USERS . " (user_id, auth_key) VALUES ({$userId}, '{$passkey_val}')");
-        } else {
-            // Update exists passkey
-            DB()->query('UPDATE IGNORE ' . BB_BT_USERS . " SET auth_key = '{$passkey_val}' WHERE user_id = {$userId} LIMIT 1");
-        }
+        $result = DB()->sql_query(
+            'INSERT INTO ' . BB_BT_USERS . " (user_id, auth_key) VALUES ({$userId}, '{$passkey_sql}')"
+            . ' ON DUPLICATE KEY UPDATE auth_key = VALUES(auth_key)',
+        );
 
-        if (DB()->affected_rows() == 1) {
+        if ($result && DB()->affected_rows() > 0) {
+            CACHE('bb_cache')->rm('btu_' . $userId);
+
             return $passkey_val;
         }
 

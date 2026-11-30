@@ -22,7 +22,24 @@ trait TopicVisibilityFilterTrait
      */
     private function filterForbiddenTopics(array $topics): array
     {
-        $notForumsId = user()->get_excluded_forums(AUTH_VIEW, 'array');
+        $rawExcluded = user()->get_excluded_forums(AUTH_READ, 'array');
+        $notForumsId = [];
+
+        foreach ($rawExcluded as $item) {
+            if (\is_string($item)) {
+                foreach (explode(',', $item) as $part) {
+                    $id = (int)trim($part);
+                    if ($id > 0) {
+                        $notForumsId[$id] = $id;
+                    }
+                }
+            } else {
+                $id = (int)$item;
+                if ($id > 0) {
+                    $notForumsId[$id] = $id;
+                }
+            }
+        }
 
         if (empty($notForumsId)) {
             return $topics;
@@ -31,7 +48,7 @@ trait TopicVisibilityFilterTrait
         return array_filter($topics, function ($topic) use ($notForumsId) {
             $forumId = isset($topic['forum_id']) ? (int)$topic['forum_id'] : 0;
 
-            return !\in_array($forumId, $notForumsId, true);
+            return !isset($notForumsId[$forumId]);
         });
     }
 }

@@ -12,6 +12,7 @@ declare(strict_types=1);
 
 namespace TorrentPier\Spam\Provider;
 
+use TorrentPier\Helpers\IPHelper;
 use TorrentPier\Spam\Decision;
 use TorrentPier\Spam\ProviderResult;
 
@@ -27,26 +28,39 @@ class BannedUsersProvider extends AbstractProvider implements UserProviderInterf
         return $this->safeExecute(function () use ($email, $ip) {
             $start = microtime(true);
 
-            $ipSql = DB()->escape($ip);
-            $emailSql = DB()->escape($email);
+            $ipCandidates = [];
+            if ($ip !== '' && $ip !== '0') {
+                $ipCandidates[] = DB()->escape($ip);
+                if (IPHelper::isValid($ip)) {
+                    $ipLong = (string)IPHelper::ip2long($ip);
+                    if ($ipLong !== '' && $ipLong !== '0') {
+                        $ipCandidates[] = DB()->escape($ipLong);
+                    }
+                }
+            }
 
-            $ipMatch = DB()->fetch_row(
-                'SELECT u.user_id FROM ' . BB_USERS . ' u'
-                . ' INNER JOIN ' . BB_BANLIST . ' b ON b.ban_userid = u.user_id'
-                . " WHERE u.user_reg_ip = '{$ipSql}' LIMIT 1",
-            );
+            if ($ipCandidates !== []) {
+                $ipInSql = "'" . implode("','", array_unique($ipCandidates)) . "'";
 
-            if ($ipMatch) {
-                return new ProviderResult(
-                    providerName: $this->getName(),
-                    decision: Decision::Denied,
-                    reason: 'IP matches banned user',
-                    confidence: 100.0,
-                    responseTimeMs: (microtime(true) - $start) * 1000,
+                $ipMatch = DB()->fetch_row(
+                    'SELECT u.user_id FROM ' . BB_USERS . ' u'
+                    . ' INNER JOIN ' . BB_BANLIST . ' b ON b.ban_userid = u.user_id'
+                    . " WHERE u.user_reg_ip IN ({$ipInSql}) LIMIT 1",
                 );
+
+                if ($ipMatch) {
+                    return new ProviderResult(
+                        providerName: $this->getName(),
+                        decision: Decision::Denied,
+                        reason: 'IP matches banned user',
+                        confidence: 100.0,
+                        responseTimeMs: (microtime(true) - $start) * 1000,
+                    );
+                }
             }
 
             if ($email !== '') {
+                $emailSql = DB()->escape($email);
                 $emailMatch = DB()->fetch_row(
                     'SELECT u.user_id FROM ' . BB_USERS . ' u'
                     . ' INNER JOIN ' . BB_BANLIST . ' b ON b.ban_userid = u.user_id'

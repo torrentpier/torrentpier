@@ -41,7 +41,7 @@ class ForumFeedProvider implements FeedProviderInterface
         $this->forumName = $forumName;
         $this->forumData = null;
 
-        if ($forumName === null && $forumId > 0) {
+        if ($forumId > 0) {
             $this->loadForumData();
         }
     }
@@ -108,7 +108,9 @@ class ForumFeedProvider implements FeedProviderInterface
             throw new FeedGenerationException('Forum not found: ' . $this->forumId);
         }
 
-        $this->forumName = $result['forum_name'];
+        if ($this->forumName === null) {
+            $this->forumName = $result['forum_name'];
+        }
         $this->forumData = $result;
     }
 

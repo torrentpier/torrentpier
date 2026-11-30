@@ -68,7 +68,27 @@ final class FeedGenerator
 
             // Include the current locale in a cache key to ensure language-specific feeds
             $locale = lang()->currentLanguage;
-            $cacheKey = $provider->getCacheKey() . ':lang=' . $locale;
+            $rawExcluded = user()->get_excluded_forums(AUTH_READ, 'array');
+            $excludedIds = [];
+            foreach ($rawExcluded as $item) {
+                if (\is_string($item)) {
+                    foreach (explode(',', $item) as $part) {
+                        $id = (int)trim($part);
+                        if ($id > 0) {
+                            $excludedIds[$id] = $id;
+                        }
+                    }
+                } else {
+                    $id = (int)$item;
+                    if ($id > 0) {
+                        $excludedIds[$id] = $id;
+                    }
+                }
+            }
+            sort($excludedIds);
+            $isAm = \defined('IS_AM') && IS_AM ? '1' : '0';
+            $permHash = md5(implode(',', $excludedIds) . '|am=' . $isAm);
+            $cacheKey = $provider->getCacheKey() . ':lang=' . $locale . ':perm=' . $permHash;
             $cache = CACHE('bb_cache');
 
             // Try to get from the cache

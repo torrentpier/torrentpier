@@ -65,6 +65,7 @@ class ScrapeController
 
         $torrents = [];
         $infoHashes = [];
+        $decodedHashes = [];
 
         // Process each hash - check cache first, collect uncached for DB query
         foreach ($infoHashArray[1] as $hash) {
@@ -73,6 +74,8 @@ class ScrapeController
             if (\strlen($decodedHash) !== 20) {
                 continue;
             }
+
+            $decodedHashes[$decodedHash] = true;
 
             $cacheKey = SCRAPE_LIST_PREFIX . bin2hex($decodedHash);
             $scrapeCache = CACHE('tr_cache')->get($cacheKey);
@@ -119,7 +122,10 @@ class ScrapeController
 
                     // Determine which hash version was requested
                     // Replace logic to prioritize $hashV2, in case of future prioritization of v2
-                    $infoHashScrape = \in_array(urlencode($hashV1), $infoHashArray[1], true) ? $hashV1 : $hashV2;
+                    $infoHashScrape = ($hashV1 !== '' && isset($decodedHashes[$hashV1])) ? $hashV1 : $hashV2;
+                    if ($infoHashScrape === '') {
+                        continue;
+                    }
 
                     $torrents['files'][$infoHashScrape] = [
                         'complete' => (int)$scrape['seeders'],
@@ -154,11 +160,11 @@ class ScrapeController
     {
         // Handle ?info_hash quirk (some clients send it with leading ?)
         if (isset($queryParams['?info_hash']) && !isset($queryParams['info_hash'])) {
-            return (string)$queryParams['?info_hash'];
+            return \is_string($queryParams['?info_hash']) ? $queryParams['?info_hash'] : null;
         }
 
         if (isset($queryParams['info_hash'])) {
-            return (string)$queryParams['info_hash'];
+            return \is_string($queryParams['info_hash']) ? $queryParams['info_hash'] : null;
         }
 
         return null;
