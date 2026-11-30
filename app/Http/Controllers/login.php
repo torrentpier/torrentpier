@@ -38,7 +38,7 @@ define('IN_LOGIN', true);
 
 page_cfg('allow_robots', false);
 
-if (request()->isPost() && request()->post->getBool('logout')) {
+if (request()->isPost() && request()->post->getBoolean('logout')) {
     if (!IS_GUEST) {
         user()->session_end();
     }
