@@ -29,7 +29,7 @@ if (!$f_data['forum_tpl_id'] || !$tpl_data = DB()->fetch_row($sql)) {
 
 template()->assign_vars([
     'PAGE_TITLE' => __('NEW_RELEASE'),
-    'FORUM_NAME' => $f_data['forum_name'],
+    'FORUM_NAME' => htmlCHR($f_data['forum_name']),
     'FORUM_ID' => $forum_id,
     'TPL_FORM_ACTION' => POSTING_URL . '?mode=newtopic&amp;' . POST_FORUM_URL . "={$forum_id}",
     'REGULAR_TOPIC_HREF' => POSTING_URL . '?mode=newtopic&amp;' . POST_FORUM_URL . "={$forum_id}",
@@ -67,11 +67,12 @@ if ($edit_tpl_mode) {
     ]);
 
     if ($tpl_data) {
+        $last_edit_user = get_userdata((int)$tpl_data['tpl_last_edit_by']);
         template()->assign_vars([
             'TPL_COMMENT' => $tpl_data['tpl_comment'],
             'TPL_RULES_POST_ID' => $tpl_data['tpl_rules_post_id'],
             'TPL_LAST_EDIT_TIME' => bb_date($tpl_data['tpl_last_edit_tm'], 'd-M-y H:i'),
-            'TPL_LAST_EDIT_USER' => profile_url(get_userdata((int)$tpl_data['tpl_last_edit_by'])),
+            'TPL_LAST_EDIT_USER' => $last_edit_user ? profile_url($last_edit_user) : __('GUEST'),
             'TPL_LAST_EDIT_TIMESTAMP' => $tpl_data['tpl_last_edit_tm'],
         ]);
     }

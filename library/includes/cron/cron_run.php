@@ -97,17 +97,17 @@ foreach ($cron_jobs as $job) {
 				WHEN schedule = 'hourly' THEN
 					DATE_ADD(NOW(), INTERVAL 1 HOUR)
 				WHEN schedule = 'daily' THEN
-					DATE_ADD(DATE_ADD(CURDATE(), INTERVAL 1 DAY), INTERVAL TIME_TO_SEC(run_time) SECOND)
+					DATE_ADD(DATE_ADD(CURDATE(), INTERVAL 1 DAY), INTERVAL TIME_TO_SEC(COALESCE(run_time, '00:00:00')) SECOND)
 				WHEN schedule = 'weekly' THEN
 					DATE_ADD(
 						DATE_ADD(DATE_SUB(CURDATE(), INTERVAL WEEKDAY(NOW()) DAY), INTERVAL 7 DAY),
-					INTERVAL CONCAT(ROUND(run_day-1), ' ', run_time) DAY_SECOND)
+					INTERVAL CONCAT(ROUND(COALESCE(run_day, 1)-1), ' ', COALESCE(run_time, '00:00:00')) DAY_SECOND)
 				WHEN schedule = 'monthly' THEN
 					DATE_ADD(
 						DATE_ADD(DATE_SUB(CURDATE(), INTERVAL DAYOFMONTH(NOW())-1 DAY), INTERVAL 1 MONTH),
-					INTERVAL CONCAT(ROUND(run_day-1), ' ', run_time) DAY_SECOND)
+					INTERVAL CONCAT(ROUND(COALESCE(run_day, 1)-1), ' ', COALESCE(run_time, '00:00:00')) DAY_SECOND)
 				ELSE
-					DATE_ADD(NOW(), INTERVAL TIME_TO_SEC(run_interval) SECOND)
+					DATE_ADD(NOW(), INTERVAL TIME_TO_SEC(COALESCE(run_interval, '00:05:00')) SECOND)
 			END
 			WHERE cron_id = {$job['cron_id']}
 			LIMIT 1

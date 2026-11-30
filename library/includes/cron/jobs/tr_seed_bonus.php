@@ -18,7 +18,7 @@ if (config()->get('seed_bonus_enabled') && config()->get('seed_bonus_points') &&
 		) ENGINE = MEMORY
 	");
 
-    $tor_size = (config()->get('seed_bonus_tor_size') * 1073741824);
+    $tor_size = (int)((float)config()->get('seed_bonus_tor_size') * 1073741824);
 
     DB()->query('INSERT INTO tmp_bonus
 		SELECT bt.user_id, count(bt.seeder) AS release_count
@@ -29,19 +29,20 @@ if (config()->get('seed_bonus_enabled') && config()->get('seed_bonus_points') &&
 			GROUP BY bt.user_id
 	");
 
-    $seed_bonus = unserialize(config()->get('seed_bonus_points'));
-    $seed_release = unserialize(config()->get('seed_bonus_release'));
+    $seed_bonus = @unserialize((string)config()->get('seed_bonus_points'), ['allowed_classes' => false]);
+    $seed_release = @unserialize((string)config()->get('seed_bonus_release'), ['allowed_classes' => false]);
 
-    foreach ($seed_bonus as $i => $points) {
-        if (!$points || !$seed_release[$i]) {
-            continue;
-        }
+    if (is_array($seed_bonus) && is_array($seed_release)) {
+        foreach ($seed_bonus as $i => $points) {
+            if (!$points || empty($seed_release[$i])) {
+                continue;
+            }
 
-        $user_points = ((float)$points / 4);
-        $release = (int)$seed_release[$i];
-        $user_regdate = (TIMENOW - config()->get('seed_bonus_user_regdate') * 86400);
+            $user_points = ((float)$points / 4);
+            $release = (int)$seed_release[$i];
+            $user_regdate = (TIMENOW - (int)config()->get('seed_bonus_user_regdate') * 86400);
 
-        DB()->query('
+            DB()->query('
 			UPDATE ' . BB_USERS . ' u, ' . BB_BT_USERS . " bu, tmp_bonus b
 			SET
 				u.user_points       = u.user_points + '{$user_points}',
@@ -55,6 +56,7 @@ if (config()->get('seed_bonus_enabled') && config()->get('seed_bonus_points') &&
 				AND u.user_active   =  1
 				AND u.user_id       not IN(" . EXCLUDED_USERS . ')
 		');
+        }
     }
 
     DB()->query('DROP TEMPORARY TABLE IF EXISTS tmp_bonus');

@@ -104,21 +104,21 @@ class Upload
 
         // Check file exists
         if (!files()->exists($this->file['tmp_name'])) {
-            $this->errors[] = "Uploaded file not exists: {$this->file['tmp_name']}";
+            $this->errors[] = 'Uploaded file does not exist';
 
             return false;
         }
 
         // Check file is not empty
         if (!$this->file_size = files()->size($this->file['tmp_name'])) {
-            $this->errors[] = "Uploaded file is empty: {$this->file['tmp_name']}";
+            $this->errors[] = 'Uploaded file is empty';
 
             return false;
         }
 
         // is_uploaded_file
         if ($uploaded_only && !is_uploaded_file($this->file['tmp_name'])) {
-            $this->errors[] = "Not uploaded file: {$this->file['tmp_name']}";
+            $this->errors[] = 'Not uploaded file';
 
             return false;
         }
@@ -129,6 +129,13 @@ class Upload
 
         // Actions for images [E.g. Change avatar]
         if ($this->cfg['max_width'] || $this->cfg['max_height']) {
+            $maxRawBytes = max((int)$this->cfg['max_size'] * 10, 10 * 1024 * 1024);
+            if ($this->file_size > $maxRawBytes) {
+                $this->errors[] = \sprintf(__('UPLOAD_ERROR_SIZE'), humn_size($maxRawBytes));
+
+                return false;
+            }
+
             if ($img_info = getimagesize($this->file['tmp_name'])) {
                 [$width, $height, $type] = $img_info;
 
@@ -138,7 +145,17 @@ class Upload
 
                     return false;
                 }
+                if ($width * $height > 25_000_000) {
+                    $this->errors[] = \sprintf(__('UPLOAD_ERROR_DIMENSIONS'), $this->cfg['max_width'], $this->cfg['max_height']);
+
+                    return false;
+                }
                 $this->file_ext = $this->img_types[$type];
+                if (!\in_array($this->file_ext, $this->cfg['allowed_ext'], true)) {
+                    $this->errors[] = \sprintf(__('UPLOAD_ERROR_NOT_ALLOWED'), htmlCHR($this->file_ext));
+
+                    return false;
+                }
 
                 // Resize image to fit max dimensions (always resize for avatars to optimize file size)
                 try {
@@ -151,11 +168,13 @@ class Upload
                         ->save($this->file['tmp_name']);
 
                     // Update file size after resize
+                    clearstatcache(true, $this->file['tmp_name']);
                     $this->file_size = files()->size($this->file['tmp_name']);
 
                     // If still too large, try to compress with lower quality
                     if ($this->cfg['max_size'] && $this->file_size > $this->cfg['max_size']) {
                         $this->compressToMaxSize($this->file['tmp_name'], $this->cfg['max_size']);
+                        clearstatcache(true, $this->file['tmp_name']);
                         $this->file_size = files()->size($this->file['tmp_name']);
                     }
                 } catch (Exception $e) {
@@ -180,7 +199,7 @@ class Upload
         // Check extension
         $this->file_ext_id = FileExtensions::getId($this->file_ext);
 
-        if ($this->file_ext_id === null || ($uploaded_only && !\in_array($this->file_ext, $this->cfg['allowed_ext'], true))) {
+        if ($this->file_ext_id === null || !\in_array($this->file_ext, $this->cfg['allowed_ext'], true)) {
             $this->errors[] = \sprintf(__('UPLOAD_ERROR_NOT_ALLOWED'), htmlCHR($this->file_ext));
 
             return false;
@@ -220,7 +239,7 @@ class Upload
         $dir = \dirname($file_path);
         if (!files()->exists($dir)) {
             if (!files()->ensureDirectoryExists($dir)) {
-                $this->errors[] = "Cannot create dir: {$dir}";
+                $this->errors[] = 'Cannot create upload directory';
 
                 return false;
             }

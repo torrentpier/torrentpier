@@ -64,7 +64,7 @@ class Post
 
         // Check smilies limit
         if (config()->get('forum.max_smilies')) {
-            $count_smilies = substr_count(bbcode()->toHtml($message), '<img class="smile" src="' . config()->get('smilies_path'));
+            $count_smilies = substr_count(bbcode()->toHtml($message), '<img class="smile" src="' . FORUM_PATH . config()->get('smilies_path'));
             if ($count_smilies > config()->get('forum.max_smilies')) {
                 $to_many_smilies = \sprintf(__('MAX_SMILIES_PER_POST'), config()->get('forum.max_smilies'));
                 $error_msg .= (!empty($error_msg)) ? '<br />' . $to_many_smilies : $to_many_smilies;
@@ -151,6 +151,32 @@ class Post
             }
         }
 
+        $poster_rg_id = (int)$poster_rg_id;
+        $attach_rg_sig = (int)$attach_rg_sig;
+        if ($poster_rg_id > 0) {
+            $validRg = DB()->fetch_row('
+                SELECT g.group_id
+                FROM ' . BB_GROUPS . ' g
+                INNER JOIN ' . BB_USER_GROUP . ' ug ON (ug.group_id = g.group_id)
+                WHERE g.group_id = ' . $poster_rg_id . '
+                    AND g.release_group = 1
+                    AND ug.user_id = ' . (int)userdata('user_id') . '
+                    AND ug.user_pending = 0
+                LIMIT 1
+            ');
+            if (!$validRg) {
+                $poster_rg_id = 0;
+                $attach_rg_sig = 0;
+            }
+        } else {
+            $poster_rg_id = 0;
+            $attach_rg_sig = 0;
+        }
+
+        $unescapeMap = ['\\\\' => '\\', "\\'" => "'", '\\"' => '"', '\\n' => "\n", '\\r' => "\r", '\\0' => "\0"];
+        $raw_post_subject = strtr((string)$post_subject, $unescapeMap);
+        $raw_post_message = strtr((string)$post_message, $unescapeMap);
+
         if ($mode == 'newtopic' || ($mode == 'editpost' && $post_data['first_post'])) {
             $topic_dl_type = (request()->post->has('topic_dl_type') && ($allow_reg_tracker || $is_moderator)) ? TOPIC_DL_TYPE_DL : TOPIC_DL_TYPE_NORMAL;
 
@@ -184,7 +210,7 @@ class Post
             }
 
             // Manticore [Topic]
-            sync_topic_to_manticore($topic_id, $post_subject, $forum_id);
+            sync_topic_to_manticore($topic_id, $raw_post_subject, $forum_id);
         }
 
         $edited_sql = ($mode == 'editpost' && !$post_data['last_post'] && $post_data['poster_post']) ? ", post_edit_time = {$current_time}, post_edit_count = post_edit_count + 1" : '';
@@ -245,7 +271,7 @@ class Post
         }
 
         // Manticore [Post]
-        sync_post_to_manticore($post_id, $post_message, $post_subject, $topic_id, $forum_id);
+        sync_post_to_manticore($post_id, $raw_post_message, $raw_post_subject, $topic_id, $forum_id);
 
         meta_refresh(POST_URL . "{$post_id}#{$post_id}");
         set_die_append_msg($forum_id, $topic_id);
@@ -510,10 +536,11 @@ class Post
      */
     public static function topic_review($topic_id)
     {
+        $post_text_sql = config()->get('forum.use_posts_cache') ? 'IF(h.post_html IS NULL, pt.post_text, NULL) AS post_text' : 'pt.post_text';
         // Fetch posts data
         $review_posts = DB()->fetch_rowset('
 		SELECT
-			p.*, h.post_html, IF(h.post_html IS NULL, pt.post_text, NULL) AS post_text,
+			p.*, h.post_html, ' . $post_text_sql . ',
 			IF(p.poster_id = ' . GUEST_UID . ', p.post_username, u.username) AS username, u.user_rank
 		FROM      ' . BB_POSTS . ' p
 		LEFT JOIN ' . BB_USERS . ' u  ON(u.user_id = p.poster_id)
@@ -528,10 +555,11 @@ class Post
         $review = [];
         foreach ($review_posts as $i => $post) {
             $poster_anonymous = !empty($post['post_anonymous']) && $post['poster_id'] != GUEST_UID;
+            $poster_username = (string)($post['username'] ?? '');
 
             if ($poster_anonymous && IS_AM) {
                 $poster_display = profile_url($post) . ' (' . htmlCHR(__('POSTED_ANONYMOUSLY')) . ')';
-                $poster_name_js = addslashes($post['username']);
+                $poster_name_js = addslashes($poster_username);
             } elseif ($poster_anonymous && $post['poster_id'] == (int)userdata('user_id')) {
                 $poster_display = htmlCHR(__('ANONYMOUS') . ' (' . __('YOU') . ')');
                 $poster_name_js = addslashes(__('ANONYMOUS'));
@@ -540,7 +568,7 @@ class Post
                 $poster_name_js = addslashes(__('ANONYMOUS'));
             } else {
                 $poster_display = profile_url($post);
-                $poster_name_js = addslashes($post['username']);
+                $poster_name_js = addslashes($poster_username);
             }
 
             $review[] = [

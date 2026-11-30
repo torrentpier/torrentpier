@@ -104,7 +104,7 @@ function render_torrent_block(array $t_data, int $poster_id, array $is_auth, int
 
     if (!$tor_reged) {
         $unregisteredTorrentList[] = [
-            'DOWNLOAD_NAME' => $display_name,
+            'DOWNLOAD_NAME' => htmlCHR($display_name),
             'TRACKER_LINK' => $tracker_link,
 
             'S_UPLOAD_IMAGE' => $upload_image,
@@ -176,8 +176,8 @@ function render_torrent_block(array $t_data, int $poster_id, array $is_auth, int
         $bt_userdata = DB()->fetch_row($sql);
         $user_status = $bt_userdata['user_status'] ?? null;
 
-        if (($min_ratio_dl || $min_ratio_warn) && (isset($user_status) && $user_status != DL_STATUS_COMPLETE) && ($bt_user_id != $poster_id && $bt_user_id != GUEST_UID) && $tor_type != TOR_TYPE_GOLD) {
-            if (($user_ratio = get_bt_ratio($bt_userdata)) !== null) {
+        if (($min_ratio_dl || $min_ratio_warn) && ($user_status === null || (int)$user_status !== DL_STATUS_COMPLETE) && ($bt_user_id != $poster_id && $bt_user_id != GUEST_UID) && $tor_type != TOR_TYPE_GOLD) {
+            if ($bt_userdata && ($user_ratio = get_bt_ratio($bt_userdata)) !== null) {
                 $dl_allowed = ($user_ratio > $min_ratio_dl);
             }
 
@@ -194,11 +194,11 @@ function render_torrent_block(array $t_data, int $poster_id, array $is_auth, int
             template()->assign_vars([
                 'TORRENT' => $torrentList,
                 'TOR_BLOCKED' => true,
-                'TOR_BLOCKED_MSG' => sprintf(__('BT_LOW_RATIO_FOR_DL'), round($user_ratio, 2), "search?dlu={$bt_user_id}&amp;dlc=1"),
+                'TOR_BLOCKED_MSG' => sprintf(__('BT_LOW_RATIO_FOR_DL'), round($user_ratio, 2), FORUM_PATH . "search?dlu={$bt_user_id}&amp;dlc=1"),
             ]);
         } else {
             $torrentItem = [
-                'DOWNLOAD_NAME' => $display_name,
+                'DOWNLOAD_NAME' => htmlCHR($display_name),
                 'TRACKER_LINK' => $tracker_link,
                 'TOR_SILVER_GOLD' => $tor_type,
                 'TOR_TYPE' => is_gold($tor_type),
@@ -294,7 +294,7 @@ function render_torrent_block(array $t_data, int $poster_id, array $is_auth, int
 				WHERE topic_id = {$tor_id}
 				LIMIT 1";
             } elseif ($s_mode == 'names') {
-                $sql = 'SELECT tr.user_id, tr.ip, tr.ipv6, tr.port, tr.remain, tr.seeder, u.username, u.user_rank
+                $sql = 'SELECT tr.user_id, tr.ip, tr.ipv6, tr.port, tr.remain, tr.seeder, u.username, u.user_rank, u.user_opt
 				FROM ' . BB_BT_TRACKER . ' tr, ' . BB_USERS . " u
 				WHERE tr.topic_id = {$tor_id}
 					AND u.user_id = tr.user_id
@@ -325,6 +325,11 @@ function render_torrent_block(array $t_data, int $poster_id, array $is_auth, int
                 $max_up['l'] = $max_down['l'] = $max_sp_up['l'] = $max_sp_down['l'] = 0;
                 $max_up_id['s'] = $max_down_id['s'] = $max_sp_up_id['s'] = $max_sp_down_id['s'] = ($peers_cnt + 1);
                 $max_up_id['l'] = $max_down_id['l'] = $max_sp_up_id['l'] = $max_sp_down_id['l'] = ($peers_cnt + 1);
+
+                $is_anonymous_topic = false;
+                if ($s_mode == 'full' && !IS_AM) {
+                    $is_anonymous_topic = (bool)DB()->fetch_row('SELECT post_anonymous FROM ' . BB_POSTS . ' WHERE post_id = ' . (int)$t_data['topic_first_post_id'] . ' LIMIT 1', 'post_anonymous');
+                }
 
                 if ($s_mode == 'full') {
                     foreach ($peers as $pid => $peer) {
@@ -444,7 +449,7 @@ function render_torrent_block(array $t_data, int $poster_id, array $is_auth, int
 
                         $peerUsername = __('HIDDEN_USER');
                         if (IS_AM || $peer['user_id'] == userdata('user_id') || !bf($peer['user_opt'], 'user_opt', 'user_hide_peer_username')) {
-                            $releaserSign = (!$guest && $peer['releaser']) ? '&nbsp;<b><sup>&reg;</sup></b>' : '';
+                            $releaserSign = (!$guest && $peer['releaser'] && !$is_anonymous_topic) ? '&nbsp;<b><sup>&reg;</sup></b>' : '';
                             $peerUsername = profile_url($peer) . $releaserSign;
                             $peerUsername = $peer['update_time'] ? $peerUsername : "<s>{$peerUsername}</s>";
                         }
@@ -496,14 +501,20 @@ function render_torrent_block(array $t_data, int $poster_id, array $is_auth, int
                         }
                     } // Count only & only names modes
                     else {
+                        $hide_peer_name = ($s_mode == 'names' && !IS_AM && $peer['user_id'] != userdata('user_id') && bf($peer['user_opt'], 'user_opt', 'user_hide_peer_username'));
+                        $peer_display_name = $hide_peer_name ? __('HIDDEN_USER') : htmlCHR((string)$peer['username']);
+                        $peer_link = $hide_peer_name
+                            ? '<span class="' . ($peer['seeder'] ? 'seedmed' : 'leechmed') . '">' . $peer_display_name . '</span>'
+                            : '<a href="' . $u_prof_href . '" class="' . ($peer['seeder'] ? 'seedmed' : 'leechmed') . '">' . $peer_display_name . '</a>';
+
                         if ($peer['seeder']) {
-                            $seeders .= '<nobr><a href="' . $u_prof_href . '" class="seedmed">' . $peer['username'] . '</a>,</nobr> ';
+                            $seeders .= '<nobr>' . $peer_link . ',</nobr> ';
                             $seed_count = $peer['username'];
                         } else {
                             $compl_size = (@$peer['remain'] && $tor_size && $tor_size > $peer['remain']) ? ($tor_size - $peer['remain']) : 0;
                             $compl_perc = ($compl_size) ? floor($compl_size * 100 / $tor_size) : 0;
 
-                            $leechers .= '<nobr><a href="' . $u_prof_href . '" class="leechmed">' . $peer['username'] . '</a>';
+                            $leechers .= '<nobr>' . $peer_link;
                             $leechers .= ($s_mode == 'names') ? ' [' . $compl_perc . '%]' : '';
                             $leechers .= ',</nobr> ';
                             $leech_count = $peer['username'];

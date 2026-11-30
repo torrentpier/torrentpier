@@ -34,9 +34,8 @@ class Select
             $x++;
         }
         $lang_select .= '</select>';
-        $languages = config()->get('localization.languages');
 
-        return ($x > 1) ? $lang_select : reset($languages);
+        return $lang_select;
     }
 
     /**

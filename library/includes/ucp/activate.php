@@ -32,13 +32,24 @@ $actkey_expired = $actkey_ttl > 0
     && (TIMENOW - (int)$row['user_actkey_time']) > $actkey_ttl;
 
 if ($stored_actkey !== '' && !$actkey_expired && hash_equals($stored_actkey, $supplied_actkey)) {
-    $sql_update_pass = ($row['user_newpasswd'] != '') ? ", user_password = '" . user()->password_hash($row['user_newpasswd']) . "', user_newpasswd = ''" : '';
+    $is_password_reset = ($row['user_newpasswd'] !== '');
+    if ($is_password_reset && !(bool)$row['user_active']) {
+        bb_die(__('WRONG_ACTIVATION'), 400);
+    }
+
+    $sql_update_pass = $is_password_reset
+        ? ", user_password = '" . DB()->escape($row['user_newpasswd']) . "', user_newpasswd = '', autologin_id = ''"
+        : '';
 
     $sql = 'UPDATE ' . BB_USERS . "
 		SET user_active = 1, user_actkey = '', user_actkey_time = 0" . $sql_update_pass . '
-		WHERE user_id = ' . $row['user_id'];
+		WHERE user_id = ' . (int)$row['user_id'];
     if (!($result = DB()->sql_query($sql))) {
         bb_die('Could not update users table');
+    }
+
+    if ($is_password_reset) {
+        TorrentPier\Sessions::delete_user_sessions((int)$row['user_id']);
     }
 
     $message = ($sql_update_pass == '') ? __('ACCOUNT_ACTIVE') : __('PASSWORD_ACTIVATED');

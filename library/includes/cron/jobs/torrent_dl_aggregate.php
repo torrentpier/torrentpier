@@ -11,18 +11,22 @@
 // Aggregate download counts from bb_torrent_dl to bb_topics
 // Then clear daily tracking tables
 
-// Get aggregated counts per topic
-$downloads = DB()->table(BB_TORRENT_DL)
-    ->select('topic_id, COUNT(*) AS cnt')
-    ->group('topic_id')
-    ->fetchAll();
+$new_dl_table = 'new_torrent_dl';
+$old_dl_table = 'old_torrent_dl';
 
-foreach ($downloads as $row) {
-    DB()->table(BB_TOPICS)
-        ->where('topic_id', $row->topic_id)
-        ->update(['download_count+=' => $row->cnt]);
-}
+DB()->query("DROP TABLE IF EXISTS {$new_dl_table}, {$old_dl_table}");
+DB()->query("CREATE TABLE {$new_dl_table} LIKE " . BB_TORRENT_DL);
+DB()->query('RENAME TABLE ' . BB_TORRENT_DL . " TO {$old_dl_table}, {$new_dl_table} TO " . BB_TORRENT_DL);
 
-// Clear tracking tables for the new day
-DB()->query('TRUNCATE TABLE ' . BB_TORRENT_DL);
+DB()->query('
+	UPDATE ' . BB_TOPICS . " t
+	INNER JOIN (
+		SELECT topic_id, COUNT(*) AS cnt
+		FROM {$old_dl_table}
+		GROUP BY topic_id
+	) d ON (d.topic_id = t.topic_id)
+	SET t.download_count = t.download_count + d.cnt
+");
+
+DB()->query("DROP TABLE IF EXISTS {$old_dl_table}");
 DB()->query('TRUNCATE TABLE ' . BB_USER_DL_DAY);

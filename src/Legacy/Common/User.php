@@ -15,6 +15,7 @@ use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Support\Str;
 use JsonException;
 use RuntimeException;
+use TorrentPier\Http\Csrf;
 use TorrentPier\Sessions;
 
 /**
@@ -227,6 +228,10 @@ class User
                 $this->set_session_cookies(GUEST_UID);
             }
 
+            if ((int)$userdata['user_id'] === GUEST_UID) {
+                $this->sessiondata['sid'] = '';
+            }
+
             $this->session_create($userdata, true);
         }
 
@@ -383,6 +388,8 @@ class User
             }
         }
 
+        Csrf::rotate();
+
         if ($set_cookie) {
             $this->set_session_cookies(GUEST_UID);
         }
@@ -396,10 +403,25 @@ class User
         $username = !empty($args['login_username']) ? clean_username($args['login_username']) : '';
         $password = !empty($args['login_password']) ? $args['login_password'] : '';
 
-        if ($username && $password) {
-            $username_sql = str_replace("\\'", "''", $username);
+        if (($mod_admin_login || $username) && $password) {
+            if ($mod_admin_login) {
+                $currentUserId = (int)($this->data['user_id'] ?? GUEST_UID);
+                if ($currentUserId === GUEST_UID) {
+                    return [];
+                }
 
-            $sql = '
+                $sql = '
+				SELECT *
+				FROM ' . BB_USERS . "
+				WHERE user_id = {$currentUserId}
+				  AND user_active = 1
+				  AND user_id != " . GUEST_UID . '
+				LIMIT 1
+			';
+            } else {
+                $username_sql = str_replace("\\'", "''", $username);
+
+                $sql = '
 				SELECT *
 				FROM ' . BB_USERS . "
 				WHERE username = '{$username_sql}'
@@ -407,10 +429,14 @@ class User
 				  AND user_id != " . GUEST_UID . '
 				LIMIT 1
 			';
+            }
 
             if ($userdata = DB()->fetch_row($sql)) {
                 if (!$userdata['username'] || !$userdata['user_password'] || ($userdata['user_id'] == GUEST_UID) || !$userdata['user_active']) {
                     throw new RuntimeException('invalid userdata');
+                }
+                if ($mod_admin_login && (int)$userdata['user_id'] !== (int)$this->data['user_id']) {
+                    return [];
                 }
 
                 // Check password
@@ -576,7 +602,7 @@ class User
 
         // Apply browser language
         $acceptLanguage = request()->headers->get('Accept-Language');
-        if (config()->get('localization.auto_language_detection') && IS_GUEST && $acceptLanguage) {
+        if (config()->get('localization.auto_detection') && IS_GUEST && $acceptLanguage) {
             $http_accept_language = locale_get_primary_language(locale_accept_from_http($acceptLanguage));
             if (isset(config()->get('localization.languages')[$http_accept_language])) {
                 config()->set('localization.default_lang', $http_accept_language);
@@ -662,10 +688,25 @@ class User
         if (IS_GUEST) {
             $this->opt_js = array_merge($this->opt_js, $this->opt_js_guest);
         } elseif (!empty($_COOKIE['opt_js'])) {
-            $opt_js = json_decode($_COOKIE['opt_js'], true, 512, JSON_THROW_ON_ERROR);
+            try {
+                $opt_js = json_decode($_COOKIE['opt_js'], true, 512, JSON_THROW_ON_ERROR);
+            } catch (JsonException) {
+                $opt_js = null;
+            }
 
             if (\is_array($opt_js)) {
-                $this->opt_js = array_merge($this->opt_js, $opt_js);
+                foreach ($opt_js as $key => $val) {
+                    if ($key === 'h_cat') {
+                        if (\is_scalar($val)) {
+                            $val = (string)$val;
+                            if ($val === '' || preg_match('/^\d+([,-]\d+)*$/', $val)) {
+                                $this->opt_js['h_cat'] = $val;
+                            }
+                        }
+                    } elseif (\array_key_exists($key, $this->opt_js) && \is_scalar($val)) {
+                        $this->opt_js[$key] = (int)$val;
+                    }
+                }
             }
         }
     }
@@ -735,7 +776,12 @@ class User
         $excluded = [];
 
         if ($not_auth = $this->get_not_auth_forums($auth_type)) {
-            $excluded[] = $not_auth;
+            foreach (explode(',', $not_auth) as $forum_id) {
+                $forum_id = (int)$forum_id;
+                if ($forum_id > 0) {
+                    $excluded[] = $forum_id;
+                }
+            }
         }
 
         if (bf($this->opt, 'user_opt', 'user_porn_forums')) {
@@ -744,15 +790,16 @@ class User
             if (isset($forums['forum'])) {
                 foreach ($forums['forum'] as $key => $row) {
                     if ($row['allow_porno_topic']) {
-                        $excluded[] = $row['forum_id'];
+                        $excluded[] = (int)$row['forum_id'];
                     }
                 }
             }
         }
 
+        $excluded = array_values(array_unique($excluded));
+
         return match ($return_as) {
-            'csv' => implode(',', $excluded),
-            'flip_csv' => implode(',', array_flip($excluded)),
+            'csv', 'flip_csv' => implode(',', $excluded),
             'array' => $excluded,
             'flip' => array_flip($excluded),
             default => [],

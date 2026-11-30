@@ -14,8 +14,9 @@ $rowset = DB()->fetch_rowset('SELECT * FROM ' . BB_SMILIES);
 sort($rowset);
 
 foreach ($rowset as $smile) {
+    $repl = ' <img class="smile" src="' . htmlCHR(FORUM_PATH . config()->get('smilies_path') . '/' . $smile['smile_url']) . '" alt="' . htmlCHR($smile['code']) . '" title="' . htmlCHR($smile['emoticon']) . '" align="absmiddle" border="0" />';
     $smilies['orig'][] = '#(?<=^|\W)' . preg_quote($smile['code'], '#') . '(?=$|\W)#';
-    $smilies['repl'][] = ' <img class="smile" src="' . FORUM_PATH . config()->get('smilies_path') . '/' . $smile['smile_url'] . '" alt="' . $smile['code'] . '" title="' . $smile['emoticon'] . '" align="absmiddle" border="0" />';
+    $smilies['repl'][] = strtr($repl, ['\\' => '\\\\', '$' => '\\$']);
     $smilies['smile'][] = $smile;
 }
 

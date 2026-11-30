@@ -106,10 +106,10 @@ function get_last_read($topic_id = 0, $forum_id = 0)
 {
     $topic_id = (int)$topic_id;
     $forum_id = (int)$forum_id;
-    $t = $topic_id ? (tracking_topics()[$topic_id] ?? 0) : 0;
-    $f = $forum_id ? (tracking_forums()[$forum_id] ?? 0) : 0;
+    $t = $topic_id ? (int)(tracking_topics()[$topic_id] ?? 0) : 0;
+    $f = $forum_id ? (int)(tracking_forums()[$forum_id] ?? 0) : 0;
 
-    return max($t, $f, user()->data['user_lastvisit']);
+    return max($t, $f, (int)user()->data['user_lastvisit']);
 }
 
 function is_unread($ref, $topic_id = 0, $forum_id = 0): bool
@@ -1468,12 +1468,22 @@ function caching_output($enabled, $mode, $cache_var_name, $ttl = 300)
         return;
     }
 
+    $csrfPlaceholder = '__TP_CSRF_TOKEN_PLACEHOLDER__';
+
     if ($mode == 'send') {
         if ($cached_contents = CACHE('bb_cache')->get($cache_var_name)) {
+            $token = TorrentPier\Http\Csrf::token();
+            if ($token !== '') {
+                $cached_contents = str_replace($csrfPlaceholder, htmlspecialchars($token, ENT_QUOTES), $cached_contents);
+            }
             bb_exit($cached_contents);
         }
     } elseif ($mode == 'store') {
         if ($output = ob_get_contents()) {
+            $token = TorrentPier\Http\Csrf::token();
+            if ($token !== '') {
+                $output = str_replace($token, $csrfPlaceholder, $output);
+            }
             CACHE('bb_cache')->set($cache_var_name, $output, $ttl);
         }
     }
@@ -1489,7 +1499,7 @@ function clean_title($str, $replace_underscore = false)
 
 function clean_text_match(?string $text, bool $ltrim_star = true, bool $die_if_empty = false): string
 {
-    $text = Str::squish($text);
+    $text = Str::squish($text ?? '');
     $ltrim_chars = ($ltrim_star) ? ' *-!' : ' ';
     $text = ' ' . Str::squish(ltrim($text, $ltrim_chars)) . ' ';
 
@@ -1498,17 +1508,7 @@ function clean_text_match(?string $text, bool $ltrim_star = true, bool $die_if_e
         $text = Str::squish($text);
         $text = trim($text);
     } else {
-        if (config()->get('forum.allow_search_in_bool_mode')) {
-            // Strip MySQL BOOLEAN MODE meta chars that would otherwise raise
-            // a 1064 syntax error on payloads like "<x>", "@x", "(x", etc.
-            $text = strtr($text, ['<' => ' ', '>' => ' ', '(' => ' ', ')' => ' ', '~' => ' ', '@' => ' ']);
-            // Drop unbalanced double-quotes so phrase syntax stays well-formed.
-            if (substr_count($text, '"') % 2 !== 0) {
-                $text = str_replace('"', ' ', $text);
-            }
-            $text = Str::squish($text);
-        }
-        $text = DB()->escape(trim($text));
+        $text = trim($text);
     }
 
     if (!$text && $die_if_empty) {
@@ -1551,8 +1551,21 @@ function get_title_match_topics(string $title_match_sql, array $forum_ids = [], 
 
 function get_title_match_topics_mysql(string $title_match_sql, array $forum_ids, array &$where_ids, bool $title_only = true): void
 {
+    $forum_ids = array_values(array_filter(array_map('intval', $forum_ids), static fn (int $id): bool => $id > 0));
     $where_forum = $forum_ids ? 'AND forum_id IN(' . implode(',', $forum_ids) . ')' : '';
     $search_bool_mode = config()->get('forum.allow_search_in_bool_mode') ? ' IN BOOLEAN MODE' : '';
+
+    if (config()->get('forum.allow_search_in_bool_mode')) {
+        $title_match_sql = strtr($title_match_sql, ['<' => ' ', '>' => ' ', '(' => ' ', ')' => ' ', '~' => ' ', '@' => ' ']);
+        if (substr_count($title_match_sql, '"') % 2 !== 0) {
+            $title_match_sql = str_replace('"', ' ', $title_match_sql);
+        }
+        $title_match_sql = Str::squish($title_match_sql);
+    }
+    $title_match_sql = DB()->escape(trim($title_match_sql));
+    if ($title_match_sql === '') {
+        return;
+    }
 
     if ($title_only) {
         // topics
@@ -1766,7 +1779,7 @@ function profile_url(array $data, bool $target_blank = false, bool $no_link = fa
         };
     }
 
-    $profile = '<span title="' . htmlCHR($title) . '" class="' . $style . '">' . htmlCHR($display_username) . '</span>';
+    $profile = '<span title="' . htmlCHR($title) . '" class="' . htmlCHR($style) . '">' . htmlCHR($display_username) . '</span>';
     if (!in_array($user_id, explode(',', EXCLUDED_USERS)) && !$no_link) {
         $target_blank = $target_blank ? ' target="_blank" ' : '';
         $profile = '<a ' . $target_blank . ' href="' . make_url(url()->member($user_id, $username)) . '">' . $profile . '</a>';

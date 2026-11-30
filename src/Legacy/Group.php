@@ -23,8 +23,11 @@ class Group
      */
     public static function update_user_level($user_id)
     {
-        if (\is_array($user_id)) {
-            $user_id = implode(',', $user_id);
+        if ($user_id !== 'all') {
+            $user_id = get_id_csv($user_id);
+            if (!$user_id) {
+                return;
+            }
         }
         $user_groups_in = ($user_id !== 'all') ? "AND ug.user_id IN({$user_id})" : '';
         $users_in = ($user_id !== 'all') ? "AND  u.user_id IN({$user_id})" : '';
@@ -45,14 +48,14 @@ class Group
 			FROM ' . BB_USERS . ' u
 			WHERE user_level NOT IN(' . USER . ',' . ADMIN . ")
 				{$users_in}
-		UNION
+		UNION ALL
 			SELECT DISTINCT ug.user_id, " . GROUP_MEMBER . '
 			FROM ' . BB_GROUPS . ' g, ' . BB_USER_GROUP . " ug
 			WHERE g.group_single_user = 0
 				AND ug.group_id = g.group_id
 				AND ug.user_pending = 0
 					{$user_groups_in}
-		UNION
+		UNION ALL
 			SELECT DISTINCT ug.user_id, " . MOD . '
 			FROM ' . BB_AUTH_ACCESS . ' aa, ' . BB_USER_GROUP . ' ug
 			WHERE aa.forum_perm & ' . BF_AUTH_MOD . "
@@ -86,11 +89,11 @@ class Group
         $group_id = (int)$group_id;
 
         DB()->query('
-		DELETE ug, g, aa
-		FROM ' . BB_USER_GROUP . ' ug
-		LEFT JOIN ' . BB_GROUPS . " g ON(g.group_id = {$group_id})
-		LEFT JOIN " . BB_AUTH_ACCESS . " aa ON(aa.group_id = {$group_id})
-		WHERE ug.group_id = {$group_id}
+		DELETE g, ug, aa
+		FROM ' . BB_GROUPS . ' g
+		LEFT JOIN ' . BB_USER_GROUP . ' ug ON(ug.group_id = g.group_id)
+		LEFT JOIN ' . BB_AUTH_ACCESS . " aa ON(aa.group_id = g.group_id)
+		WHERE g.group_id = {$group_id}
 	");
 
         DB()->query('UPDATE ' . BB_POSTS . ' SET attach_rg_sig = 0, poster_rg_id = 0 WHERE poster_rg_id = ' . $group_id);
@@ -244,8 +247,11 @@ class Group
      */
     private static function update_user_permissions($user_id = 'all')
     {
-        if (\is_array($user_id)) {
-            $user_id = implode(',', $user_id);
+        if ($user_id !== 'all') {
+            $user_id = get_id_csv($user_id);
+            if (!$user_id) {
+                return;
+            }
         }
         $delete_in = ($user_id !== 'all') ? " WHERE user_id IN({$user_id})" : '';
         $users_in = ($user_id !== 'all') ? "AND ug.user_id IN({$user_id})" : '';
