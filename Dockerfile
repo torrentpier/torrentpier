@@ -1,6 +1,6 @@
-FROM dunglas/frankenphp:1.12-php8.4-alpine
+FROM dunglas/frankenphp:1.14-php8.4-alpine
 
-COPY --from=composer:latest /usr/bin/composer /usr/local/bin/composer
+COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
 
 RUN install-php-extensions \
     apcu \
@@ -18,7 +18,7 @@ RUN install-php-extensions \
     xmlwriter
 
 RUN apk add --no-cache dcron && \
-    echo "*/10 * * * * cd /app && php bull cron:run >> /proc/1/fd/1 2>&1" > /etc/crontabs/root
+    echo "*/10 * * * * cd /app && php bull cron:run --force >> /proc/1/fd/1 2>&1" > /etc/crontabs/root
 
 WORKDIR /app
 COPY . /app

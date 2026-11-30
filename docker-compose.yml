@@ -21,22 +21,22 @@ services:
       memcached:
         condition: service_started
     healthcheck:
-      test: ["CMD", "php", "-r", "echo 'OK';"]
+      test: ["CMD", "php", "-r", "exit(@fsockopen('127.0.0.1', 80, timeout: 2) ? 0 : 1);"]
       interval: 30s
       timeout: 10s
       retries: 3
       start_period: 40s
 
   database:
-    image: mariadb:12.2
+    image: mariadb:12.3
     restart: unless-stopped
     env_file:
       - .env
     environment:
-      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
-      MYSQL_DATABASE: ${DB_DATABASE}
-      MYSQL_USER: ${DB_USERNAME}
-      MYSQL_PASSWORD: ${DB_PASSWORD}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+      MARIADB_DATABASE: ${DB_DATABASE}
+      MARIADB_USER: ${DB_USERNAME}
+      MARIADB_PASSWORD: ${DB_PASSWORD}
     volumes:
       - db_data:/var/lib/mysql
       - ./install/docker/my.cnf:/etc/mysql/conf.d/my.cnf:ro

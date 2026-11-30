@@ -75,7 +75,7 @@
         "symfony/http-foundation": "^8.0",
         "symfony/mailer": "^8.0",
         "symfony/mime": "^8.0",
-        "symfony/polyfill": "v1.38.1",
+        "symfony/polyfill": "^1.44",
         "symfony/string": "^8.0",
         "torrentpier/translations": "dev-main",
         "tracy/tracy": "^2.10",

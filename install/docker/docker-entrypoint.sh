@@ -73,6 +73,11 @@ else
     echo "No migrations directory found, skipping migrations..."
 fi
 
+if [ ! -e "/app/public/storage" ]; then
+    cd /app
+    php bull storage:link || echo "Warning: storage:link failed, but continuing..."
+fi
+
 # Start cron in background
 echo "Starting cron daemon..."
 crond -f -l 2 &
