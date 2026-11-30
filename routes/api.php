@@ -32,6 +32,7 @@ use App\Http\Controllers\Api\Ajax\UserRegisterController;
 use App\Http\Controllers\Api\Ajax\ViewPostController;
 use App\Http\Controllers\Api\Ajax\ViewTorrentController;
 use App\Http\Controllers\Api\CsrfTokenController;
+use App\Http\Middleware\Api\EnsureBoardEnabled;
 use App\Http\Middleware\Api\EnsureRole;
 use TorrentPier\Router\RouteGroup;
 use TorrentPier\Router\Router;
@@ -42,7 +43,8 @@ use TorrentPier\Router\Router;
  * @param Router $router
  */
 return static function (Router $router): void {
-    $router->get('/api/csrf', CsrfTokenController::class);
+    $router->get('/api/csrf', CsrfTokenController::class)
+        ->middleware($router->resolveMiddleware('session'));
 
     $router->group('/api/ajax', function (RouteGroup $group) {
         // Guest
@@ -75,5 +77,5 @@ return static function (Router $router): void {
         $group->post('/manage-user', ManageUserController::class)->middleware(new EnsureRole('admin'));
         $group->post('/manage-admin', ManageAdminController::class)->middleware(new EnsureRole('admin'));
         $group->post('/sitemap', SitemapController::class)->middleware(new EnsureRole('admin'));
-    })->middleware('session')->middleware('csrf');
+    })->middleware('session')->middleware('csrf')->middleware(new EnsureBoardEnabled);
 };

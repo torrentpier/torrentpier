@@ -92,9 +92,18 @@ class EditUserProfileController
                 if (!config()->get('birthday_enabled')) {
                     return $this->error(__('MODULE_OFF'));
                 }
-                $birthdayDate = date_parse($value);
-
-                if (!empty($birthdayDate['year'])) {
+                if ($value !== '' && $value !== '0000-00-00') {
+                    $birthdayDate = date_parse($value);
+                    if (
+                        $birthdayDate['error_count'] > 0
+                        || $birthdayDate['warning_count'] > 0
+                        || empty($birthdayDate['year'])
+                        || empty($birthdayDate['month'])
+                        || empty($birthdayDate['day'])
+                        || !checkdate((int)$birthdayDate['month'], (int)$birthdayDate['day'], (int)$birthdayDate['year'])
+                    ) {
+                        return $this->error(__('WRONG_BIRTHDAY_FORMAT'));
+                    }
                     if (strtotime($value) >= TIMENOW) {
                         return $this->error(__('WRONG_BIRTHDAY_FORMAT'));
                     }

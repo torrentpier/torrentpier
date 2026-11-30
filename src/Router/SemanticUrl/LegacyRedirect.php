@@ -88,29 +88,14 @@ class LegacyRedirect
             return $this->fallbackToLegacy($request, $args);
         }
 
-        // Only redirect GET requests (POST would lose form data)
-        if ($request->getMethod() !== 'GET') {
-            // For POST requests, add a Link header with canonical URL and process normally
-            return $this->processWithCanonicalHeader($request, $args, $id);
+        if ($request->getMethod() === 'GET') {
+            $extraParams = $this->getExtraQueryParams($config, $queryParams);
+            request()->server->set('QUERY_STRING', http_build_query($extraParams, '', '&'));
+            request()->attributes->set('semantic_route', true);
+            request()->attributes->set('semantic_route_type', $this->type);
         }
 
-        // Fetch the title from the database to generate the slug
-        $title = EntityConfig::fetchTitle($this->type, $id) ?? '';
-
-        // Build the semantic URL
-        $semanticUrl = EntityConfig::buildUrl($this->type, $id, $title);
-
-        // Preserve additional query parameters (except the ID param and mode for profile)
-        $extraParams = $this->getExtraQueryParams($config, $queryParams);
-        if (!empty($extraParams)) {
-            $semanticUrl .= '?' . http_build_query($extraParams, '', '&');
-        }
-
-        // Log and 301 Permanent redirect
-        $targetUrl = make_url($semanticUrl);
-        RedirectLogger::legacy($request->getUri()->getPath(), $targetUrl, "LegacyRedirect::{$this->type}");
-
-        return $this->permanentRedirect($targetUrl);
+        return $this->fallbackToLegacy($request, $args);
     }
 
     /**
@@ -132,21 +117,13 @@ class LegacyRedirect
             return $this->fallbackToLegacy($request, $args);
         }
 
-        // Only redirect GET requests
         if ($request->getMethod() !== 'GET') {
-            $id = (int)($queryParams[$config['param']] ?? 0);
-            if ($id > 0) {
-                return $this->processWithCanonicalHeader($request, $args, $id);
-            }
-
             return $this->fallbackToLegacy($request, $args);
         }
 
-        // Handle standalone modes (no user ID needed)
         if (!$modeConfig['needs_id']) {
             $url = $modeConfig['url'];
 
-            // To activate mode, append the activation key
             if (isset($modeConfig['key_param'])) {
                 $key = $queryParams[$modeConfig['key_param']] ?? '';
                 if ($key !== '') {
@@ -160,31 +137,17 @@ class LegacyRedirect
             return $this->permanentRedirect($targetUrl);
         }
 
-        // Handle modes that require user ID
         $id = (int)($queryParams[$config['param']] ?? 0);
         if ($id <= 0) {
             return $this->fallbackToLegacy($request, $args);
         }
 
-        // Fetch username and build URL
-        $title = EntityConfig::fetchTitle($this->type, $id) ?? '';
-        $semanticUrl = UrlBuilder::member($id, $title);
-
-        // Append an action path if needed (e.g., /email)
-        if (!empty($modeConfig['path'])) {
-            $semanticUrl .= '/' . $modeConfig['path'];
-        }
-
-        // Preserve extra query parameters (except u and mode)
         $extraParams = $this->getExtraQueryParams($config, $queryParams);
-        if (!empty($extraParams)) {
-            $semanticUrl .= '?' . http_build_query($extraParams, '', '&');
-        }
+        request()->server->set('QUERY_STRING', http_build_query($extraParams, '', '&'));
+        request()->attributes->set('semantic_route', true);
+        request()->attributes->set('semantic_route_type', $this->type);
 
-        $targetUrl = make_url($semanticUrl);
-        RedirectLogger::legacy($request->getUri()->getPath(), $targetUrl, "LegacyRedirect::members::{$mode}");
-
-        return $this->permanentRedirect($targetUrl);
+        return $this->fallbackToLegacy($request, $args);
     }
 
     /**
@@ -222,27 +185,5 @@ class LegacyRedirect
         );
 
         return $adapter($request, $args);
-    }
-
-    /**
-     * Process request normally but add a Link header with canonical URL
-     *
-     * Used for POST requests that can't be redirected
-     * @throws Throwable
-     */
-    private function processWithCanonicalHeader(
-        ServerRequestInterface $request,
-        array                  $args,
-        int                    $id,
-    ): ResponseInterface {
-        // Fetch title and build canonical URL
-        $title = EntityConfig::fetchTitle($this->type, $id) ?? '';
-        $canonicalUrl = make_url(EntityConfig::buildUrl($this->type, $id, $title));
-
-        // Process the request with the fallback controller
-        $response = $this->fallbackToLegacy($request, $args);
-
-        // Add Link header for canonical URL
-        return $response->withHeader('Link', '<' . $canonicalUrl . '>; rel="canonical"');
     }
 }

@@ -47,6 +47,19 @@ class ManageUserController
             return $userId;
         }
 
+        if (!IS_SUPER_ADMIN && isset(config()->get('auth.super_admins')[$userId])) {
+            return $this->error(__('ONLY_FOR_SUPER_ADMIN'));
+        }
+
+        if (!get_userdata($userId)) {
+            return $this->error(__('NO_USER_ID_SPECIFIED'));
+        }
+
+        $excludedUsers = array_map('intval', explode(',', EXCLUDED_USERS));
+        if (\in_array($userId, $excludedUsers, true)) {
+            return $this->error(__('USER_DELETE_CSV'));
+        }
+
         switch ($mode) {
             case 'delete_profile':
                 if (userdata('user_id') == $userId) {
@@ -56,19 +69,15 @@ class ManageUserController
                     return $this->promptConfirm(__('USER_DELETE_CONFIRM'));
                 }
 
-                if (!\in_array($userId, explode(',', EXCLUDED_USERS))) {
-                    Sessions::delete_user_sessions($userId);
-                    Common::user_delete($userId);
-                    $userId = userdata('user_id');
-                    $info = __('USER_DELETED');
-                } else {
-                    return $this->error(__('USER_DELETE_CSV'));
-                }
+                Sessions::delete_user_sessions($userId);
+                Common::user_delete($userId);
+                $userId = userdata('user_id');
+                $info = __('USER_DELETED');
                 break;
 
             case 'delete_topics':
                 if (userdata('user_id') == $userId) {
-                    return $this->promptConfirm(__('DELETE_USER_POSTS_ME'));
+                    return $this->error(__('DELETE_USER_POSTS_ME'));
                 }
                 if (empty($body['confirmed'])) {
                     return $this->promptConfirm(__('DELETE_USER_ALL_POSTS_CONFIRM'));
@@ -82,7 +91,7 @@ class ManageUserController
 
             case 'delete_message':
                 if (userdata('user_id') == $userId) {
-                    return $this->promptConfirm(__('DELETE_USER_POSTS_ME'));
+                    return $this->error(__('DELETE_USER_POSTS_ME'));
                 }
                 if (empty($body['confirmed'])) {
                     return $this->promptConfirm(__('DELETE_USER_POSTS_CONFIRM'));
@@ -109,7 +118,7 @@ class ManageUserController
                     return $this->promptConfirm(__('DEACTIVATE_CONFIRM'));
                 }
 
-                DB()->query('UPDATE ' . BB_USERS . ' SET user_active = 0 WHERE user_id = ' . $userId);
+                DB()->query('UPDATE ' . BB_USERS . " SET user_active = 0, user_actkey = '', autologin_id = '' WHERE user_id = " . $userId);
                 Sessions::delete_user_sessions($userId);
                 $info = __('USER_ACTIVATE_OFF');
                 break;

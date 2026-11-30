@@ -176,6 +176,58 @@ describe('TotpService', function () {
             expect($first)->toBeTrue()
                 ->and($second)->toBeFalse();
         });
+
+        it('handles window >= 2 without throwing and verifies ±2 steps', function () {
+            $config = Mockery::mock(Config::class);
+            $config->shouldReceive('get')->with('auth.two_factor.digits')->andReturn(6);
+            $config->shouldReceive('get')->with('auth.two_factor.period')->andReturn(30);
+            $config->shouldReceive('get')->with('auth.two_factor.algorithm')->andReturn('sha1');
+            $config->shouldReceive('get')->with('auth.two_factor.window')->andReturn(2);
+            $config->shouldReceive('get')->with('auth.two_factor.issuer')->andReturn('TorrentPier');
+
+            $clock = new NativeClock;
+            $service = new TotpService($config, $clock);
+            $secret = $service->generateSecret();
+
+            $totp = TOTP::createFromSecret($secret, $clock);
+            $totp->setDigits(6);
+            $totp->setPeriod(30);
+            $totp->setDigest('sha1');
+
+            $now = $clock->now()->getTimestamp();
+            $codeMinusTwo = $totp->at($now - 60);
+            $codePlusTwo = $totp->at($now + 60);
+            $codeOutside = $totp->at($now - 120);
+
+            expect($service->verifyCode($secret, $codeMinusTwo, 0))->toBeTrue()
+                ->and($service->verifyCode($secret, $codePlusTwo, 0))->toBeTrue()
+                ->and($service->verifyCode($secret, $codeOutside, 0))->toBeFalse();
+        });
+
+        it('sets replay cache TTL to full validity span period * (2 * window + 1)', function () {
+            $config = Mockery::mock(Config::class);
+            $config->shouldReceive('get')->with('auth.two_factor.digits')->andReturn(6);
+            $config->shouldReceive('get')->with('auth.two_factor.period')->andReturn(30);
+            $config->shouldReceive('get')->with('auth.two_factor.algorithm')->andReturn('sha1');
+            $config->shouldReceive('get')->with('auth.two_factor.window')->andReturn(2);
+            $config->shouldReceive('get')->with('auth.two_factor.issuer')->andReturn('TorrentPier');
+
+            $cacheMock = Mockery::mock();
+            $cacheMock->shouldReceive('get')->once()->andReturn(false);
+            $cacheMock->shouldReceive('set')->once()->with(Mockery::type('string'), 1, 150)->andReturn(true);
+            $GLOBALS['__test_cache_mock'] = $cacheMock;
+
+            $clock = new NativeClock;
+            $service = new TotpService($config, $clock);
+            $secret = $service->generateSecret();
+
+            $totp = TOTP::createFromSecret($secret, $clock);
+            $totp->setDigits(6);
+            $totp->setPeriod(30);
+            $totp->setDigest('sha1');
+
+            expect($service->verifyCode($secret, $totp->now(), 7))->toBeTrue();
+        });
     });
 
     describe('Provisioning URI', function () {

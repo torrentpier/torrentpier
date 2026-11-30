@@ -41,6 +41,10 @@ class PostModCommentController
         $mcType = (int)($body['mc_type'] ?? 0);
         $mcText = (string)($body['mc_text'] ?? '');
 
+        if (!\array_key_exists($mcType, __('MC_COMMENT'))) {
+            return $this->error('Invalid comment type');
+        }
+
         if ($mcType != 0) {
             $mcText = $this->bbcode->prepareMessage($mcText);
             if (!$mcText) {
@@ -50,13 +54,17 @@ class PostModCommentController
 
         $post = DB()->fetch_row('
             SELECT
-                p.post_id, p.poster_id
+                p.post_id, p.poster_id, p.forum_id
             FROM ' . BB_POSTS . " p
             WHERE p.post_id = {$postId}
         ");
 
         if (!$post) {
             return $this->error(__('TOPIC_POST_NOT_EXIST'));
+        }
+
+        if ($error = $this->verifyModRights((int)$post['forum_id'])) {
+            return $error;
         }
 
         $data = [

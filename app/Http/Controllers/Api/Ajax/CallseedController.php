@@ -48,6 +48,11 @@ class CallseedController
             return $this->error(__('INVALID_TOPIC_ID_DB'));
         }
 
+        $isAuth = auth(AUTH_ALL, (int)$tData['forum_id'], userdata());
+        if (empty($isAuth['auth_read']) || empty($isAuth['auth_download'])) {
+            return $this->error(__('SORRY_AUTH_VIEW_ATTACH'));
+        }
+
         if ($tData['seeders'] >= 3) {
             return $this->error(\sprintf(__('CALLSEED_HAVE_SEED'), $tData['seeders']));
         }
@@ -68,7 +73,7 @@ class CallseedController
             SELECT DISTINCT dl.user_id, u.user_opt, tr.user_id as active_dl
             FROM ' . BB_BT_DLSTATUS . ' dl
             LEFT JOIN ' . BB_USERS . ' u  ON(u.user_id = dl.user_id)
-            LEFT JOIN ' . BB_BT_TRACKER . " tr ON(tr.user_id = dl.user_id)
+            LEFT JOIN ' . BB_BT_TRACKER . " tr ON(tr.user_id = dl.user_id AND tr.topic_id = dl.topic_id)
             WHERE dl.topic_id = {$topicId}
                 AND dl.user_status IN (" . DL_STATUS_COMPLETE . ', ' . DL_STATUS_DOWN . ')
                 AND dl.user_id NOT IN (' . userdata('user_id') . ', ' . EXCLUDED_USERS . $bannedUsers . ')

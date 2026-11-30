@@ -37,25 +37,22 @@ if (!$row = DB()->fetch_row($sql)) {
     bb_die(__('INVALID_TOPIC_ID_DB'), 404);
 }
 
-// Check m3u file exist
-$torrServer = new TorrentPier\TorrServerAPI;
-if (!$m3uFile = $torrServer->getM3UPath($topic_id)) {
-    bb_die(__('ERROR_NO_ATTACHMENT'));
-}
-
 $forum_id = $row['forum_id'];
 set_die_append_msg($forum_id, $topic_id);
 
-// Check rights
 $is_auth = auth(AUTH_ALL, $forum_id, userdata());
 if (!$is_auth['auth_download']) {
-    bb_die(__('SORRY_AUTH_VIEW_ATTACH'));
+    bb_die(__('SORRY_AUTH_VIEW_ATTACH'), 403);
 }
 
-// Check for frozen torrent
 $tor_status = $row['tor_status'];
 if (!IS_AM && isset(config()->get('tracker.tor_frozen')[$tor_status]) && !(isset(config()->get('tracker.tor_frozen_author_download')[$tor_status]) && TorrentPier\Topic\Guard::isAuthor($row['poster_id']))) {
-    bb_die(__('TOR_STATUS_FORBIDDEN') . __('TOR_STATUS_NAME')[$tor_status]);
+    bb_die(__('TOR_STATUS_FORBIDDEN') . __('TOR_STATUS_NAME')[$tor_status], 403);
+}
+
+$torrServer = new TorrentPier\TorrServerAPI;
+if (!$m3uFile = $torrServer->getM3UPath($topic_id)) {
+    bb_die(__('ERROR_NO_ATTACHMENT'), 404);
 }
 
 // Parse M3U file
@@ -67,55 +64,50 @@ $m3ulist = [];
 $filesCount = 0;
 
 foreach ($m3uData as $entry) {
-    // Validate URL
+    $title = null;
     $streamLink = $entry->getPath();
-    if (!filter_var($streamLink, FILTER_VALIDATE_URL)) {
+    $scheme = strtolower((string)parse_url($streamLink, PHP_URL_SCHEME));
+    if (!filter_var($streamLink, FILTER_VALIDATE_URL) || !in_array($scheme, ['http', 'https'], true)) {
         continue;
     }
     parse_str(parse_url($streamLink, PHP_URL_QUERY) ?? '', $urlParams);
 
-    // Skip if no index parameter
     if (!isset($urlParams['index'])) {
         continue;
     }
 
-    // Parse tags
     foreach ($entry->getExtTags() as $extTag) {
-        // #EXTINF tag
         if ($extTag instanceof M3uParser\Tag\ExtInf) {
             $title = $extTag->getTitle();
         }
     }
 
-    // Validate title
     if (!isset($title)) {
         continue;
     }
 
-    // Validate file extension
     $getExtension = pathinfo($title, PATHINFO_EXTENSION);
     if ($getExtension === M3U_EXT) {
-        // Skip m3u files
         continue;
     }
 
     $filesCount++;
     $m3ulist[] = [
         'ROW_NUMBER' => $filesCount,
-        'FILE_INDEX' => $urlParams['index'],
+        'FILE_INDEX' => (int)$urlParams['index'],
         'ROW_CLASS' => ($filesCount % 2) ? 'row1' : 'row2',
         'IS_VALID' => in_array($getExtension, array_merge($validFormats['audio'], $validFormats['video'])),
         'IS_AUDIO' => (int)in_array($getExtension, $validFormats['audio']),
-        'STREAM_LINK' => $streamLink,
+        'STREAM_LINK' => htmlCHR($streamLink),
         'M3U_DL_LINK' => DL_URL . $topic_id . '/?m3u=1',
-        'TITLE' => $title,
+        'TITLE' => htmlCHR($title),
     ];
 }
 
 print_page('playback_m3u.twig', variables: [
     'PAGE_TITLE' => __('PLAYBACK_M3U'),
     'TOPIC_ID' => $topic_id,
-    'INFO_HASH' => bin2hex($row['info_hash'] ?? $row['info_hash_v2']),
+    'INFO_HASH' => bin2hex((string)($row['info_hash'] ?: $row['info_hash_v2'])),
     'FILES_COUNT_TITLE' => sprintf(__('BT_FLIST_FILE_PATH'), declension($filesCount, 'files')),
     'U_TOPIC' => TOPIC_URL . $topic_id,
     'HAS_ITEMS' => $filesCount > 0,

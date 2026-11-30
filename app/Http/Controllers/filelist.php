@@ -26,9 +26,8 @@ if (!$row = DB()->fetch_row($sql)) {
     bb_die(__('INVALID_TOPIC_ID_DB'), 404);
 }
 
-// Check rights
 $is_auth = auth(AUTH_ALL, $row['forum_id'], userdata());
-if (!$is_auth['auth_view']) {
+if (!$is_auth['auth_read']) {
     bb_die(__('SORRY_AUTH_VIEW_ATTACH'), 403);
 }
 

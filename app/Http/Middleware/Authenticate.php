@@ -34,8 +34,9 @@ readonly class Authenticate implements MiddlewareInterface
         RequestHandlerInterface $handler,
     ): ResponseInterface {
         if (!$this->user->data['session_logged_in']) {
-            // Redirect to the login page with return URL
-            $loginUrl = '/login?redirect=' . urlencode($request->getUri()->getPath());
+            $uri = $request->getUri();
+            $path = $uri->getPath() . ($uri->getQuery() !== '' ? '?' . $uri->getQuery() : '');
+            $loginUrl = '/login?redirect=' . rawurlencode($path);
 
             return new RedirectResponse($loginUrl);
         }

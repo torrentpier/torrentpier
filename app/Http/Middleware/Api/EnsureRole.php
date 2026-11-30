@@ -57,6 +57,37 @@ readonly class EnsureRole implements MiddlewareInterface
             return new JsonResponse($error, $this->role === 'user' ? 401 : 403);
         }
 
+        if (\in_array($this->role, ['mod', 'admin', 'super_admin'], true) && !userdata('session_admin')) {
+            $body = $request->getParsedBody();
+            $body = \is_array($body) ? $body : [];
+
+            if (empty($body['user_password']) || !\is_string($body['user_password'])) {
+                return new JsonResponse([
+                    'action' => \is_string($body['action'] ?? null) ? $body['action'] : '',
+                    'prompt_password' => 1,
+                ]);
+            }
+
+            $loginResult = user()->login([
+                'login_username' => userdata('username'),
+                'login_password' => $body['user_password'],
+            ], true);
+
+            if (!empty($loginResult['2fa_required'])) {
+                return new JsonResponse([
+                    'error_code' => E_AJAX_GENERAL_ERROR,
+                    'error_msg' => __('TWO_FACTOR_AUTH'),
+                ], 403);
+            }
+
+            if (empty($loginResult)) {
+                return new JsonResponse([
+                    'error_code' => E_AJAX_GENERAL_ERROR,
+                    'error_msg' => __('ERROR_LOGIN'),
+                ], 403);
+            }
+        }
+
         return $handler->handle($request);
     }
 }

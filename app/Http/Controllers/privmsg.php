@@ -105,9 +105,10 @@ $start = request()->has('start') ? abs(request()->getInt('start')) : 0;
 if (request()->post->has(POST_POST_URL) || request()->query->has(POST_POST_URL)) {
     $privmsg_id = request()->post->has(POST_POST_URL) ? request()->post->getInt(POST_POST_URL) : request()->query->getInt(POST_POST_URL);
 } else {
-    $privmsg_id = '';
+    $privmsg_id = 0;
 }
 
+$to_username = '';
 $error = false;
 
 //
@@ -768,10 +769,11 @@ if ($mode == 'read') {
     }
 
     if ($submit && $mode == 'edit') {
-        $sql = 'SELECT privmsgs_from_userid
+        $sql = 'SELECT privmsgs_from_userid, privmsgs_to_userid
 			FROM ' . BB_PRIVMSGS . '
 			WHERE privmsgs_id = ' . (int)$privmsg_id . '
-				AND privmsgs_from_userid = ' . userdata('user_id');
+				AND privmsgs_from_userid = ' . userdata('user_id') . '
+				AND privmsgs_type IN (' . PRIVMSGS_NEW_MAIL . ', ' . PRIVMSGS_UNREAD_MAIL . ')';
 
         if (!($result = DB()->sql_query($sql))) {
             bb_die('Could not obtain message details');
@@ -833,8 +835,18 @@ if ($mode == 'read') {
 
         $msg_time = TIMENOW;
 
+        if (config()->get('spam.enabled') && (!IS_ADMIN || config()->get('spam.check_admins', true))) {
+            $contentResult = spam_check_content(
+                (int)userdata('user_id'),
+                $privmsg_message,
+                ['type' => 'pm', 'ip' => CLIENT_IP, 'subject' => $privmsg_subject, 'username' => userdata('username')],
+            );
+            if ($contentResult->isDenied()) {
+                bb_die(__('PM_SPAM_DENIED'), 429);
+            }
+        }
+
         if ($mode != 'edit') {
-            // See if recipient is at their inbox limit
             $sql = 'SELECT COUNT(privmsgs_id) AS inbox_items, MIN(privmsgs_date) AS oldest_post_time
 				FROM ' . BB_PRIVMSGS . '
 				WHERE ( privmsgs_type = ' . PRIVMSGS_NEW_MAIL . '
@@ -871,24 +883,14 @@ if ($mode == 'read') {
                 }
             }
 
-            // Spam content check for private messages
-            if (config()->get('spam.enabled') && (!IS_ADMIN || config()->get('spam.check_admins', true))) {
-                $contentResult = spam_check_content(
-                    (int)userdata('user_id'),
-                    $privmsg_message,
-                    ['type' => 'pm', 'ip' => CLIENT_IP, 'subject' => $privmsg_subject, 'username' => userdata('username')],
-                );
-                if ($contentResult->isDenied()) {
-                    bb_die(__('PM_SPAM_DENIED'), 429);
-                }
-            }
-
             $sql_info = 'INSERT INTO ' . BB_PRIVMSGS . ' (privmsgs_type, privmsgs_subject, privmsgs_from_userid, privmsgs_to_userid, privmsgs_date, privmsgs_ip)
 				VALUES (' . PRIVMSGS_NEW_MAIL . ", '" . DB()->escape($privmsg_subject) . "', " . userdata('user_id') . ', ' . $to_userdata['user_id'] . ", {$msg_time}, '" . USER_IP . "')";
         } else {
             $sql_info = 'UPDATE ' . BB_PRIVMSGS . '
-				SET privmsgs_type = ' . PRIVMSGS_NEW_MAIL . ", privmsgs_subject = '" . DB()->escape($privmsg_subject) . "', privmsgs_from_userid = " . userdata('user_id') . ', privmsgs_to_userid = ' . $to_userdata['user_id'] . ", privmsgs_date = {$msg_time}, privmsgs_ip = '" . USER_IP . "'
-				WHERE privmsgs_id = {$privmsg_id}";
+				SET privmsgs_type = ' . PRIVMSGS_NEW_MAIL . ", privmsgs_subject = '" . DB()->escape($privmsg_subject) . "', privmsgs_date = {$msg_time}, privmsgs_ip = '" . USER_IP . "'
+				WHERE privmsgs_id = " . (int)$privmsg_id . '
+					AND privmsgs_from_userid = ' . userdata('user_id') . '
+					AND privmsgs_type IN (' . PRIVMSGS_NEW_MAIL . ', ' . PRIVMSGS_UNREAD_MAIL . ')';
         }
 
         if (!($result = DB()->sql_query($sql_info))) {
@@ -935,7 +937,7 @@ if ($mode == 'read') {
 
                 $emailer->set_template('privmsg_notify', $to_userdata['user_lang']);
                 $emailer->assign_vars([
-                    'USERNAME' => html_entity_decode($to_username),
+                    'USERNAME' => html_entity_decode($to_userdata['username'] ?? $to_username),
                     'NAME_FROM' => userdata('username'),
                     'MSG_SUBJECT' => html_entity_decode($privmsg_subject),
                     'U_INBOX' => make_url(PM_URL . '?folder=inbox&mode=read&' . POST_POST_URL . "={$privmsg_sent_id}"),
@@ -1408,7 +1410,7 @@ if ($mode == 'read') {
 
             $msg_userid = $row['user_id'];
             $msg_user = profile_url($row);
-            $msg_subject = censor()->censorString($row['privmsgs_subject']);
+            $msg_subject = htmlCHR(censor()->censorString($row['privmsgs_subject']));
 
             $u_subject = PM_URL . "?folder={$folder}&amp;mode=read&amp;" . POST_POST_URL . "={$privmsg_id}";
 
@@ -1426,7 +1428,7 @@ if ($mode == 'read') {
             $listrow[] = [
                 'ROW_CLASS' => $row_class,
                 'FROM' => $msg_user,
-                'SUBJECT' => htmlCHR($msg_subject),
+                'SUBJECT' => $msg_subject,
                 'DATE' => $msg_date,
                 'DATE_RAW' => $row['privmsgs_date'],
 

@@ -10,27 +10,26 @@
 
 $mode = request()->post->get('mode', '');
 $topic_id = request()->getInt('topic_id');
-$forum_id = request()->getInt('forum_id');
 $vote_id = request()->getInt('vote_id');
 
 $return_topic_url = TOPIC_URL . $topic_id;
 $return_topic_url .= request()->getInt('start') ? '&amp;start=' . request()->getInt('start') : '';
 
-set_die_append_msg($forum_id, $topic_id);
+set_die_append_msg(0, $topic_id);
 
 $poll = new TorrentPier\Legacy\Poll;
 
-// Checking $topic_id
 if (!$topic_id) {
     bb_die(__('INVALID_TOPIC_ID'));
 }
 
-// Getting topic data if present
 if (!$t_data = DB()->table(BB_TOPICS)->where('topic_id', $topic_id)->fetch()?->toArray()) {
     bb_die(__('INVALID_TOPIC_ID_DB'));
 }
 
-// Checking the rights
+$forum_id = (int)$t_data['forum_id'];
+set_die_append_msg($forum_id, $topic_id);
+
 $is_auth = auth(AUTH_ALL, $forum_id, userdata());
 
 if ($mode == 'poll_vote') {
@@ -85,16 +84,15 @@ switch ($mode) {
             bb_die(__('ALREADY_VOTED'));
         }
 
-        $affected_rows = DB()->table(BB_POLL_VOTES)
+        $voteExists = DB()->table(BB_POLL_VOTES)
             ->where('topic_id', $topic_id)
             ->where('vote_id', $vote_id)
-            ->update(['vote_result' => new Nette\Database\SqlLiteral('vote_result + 1')]);
+            ->fetch();
 
-        if ($affected_rows != 1) {
+        if (!$voteExists) {
             bb_die(__('NO_VOTE_OPTION'));
         }
 
-        // Voting process
         try {
             DB()->table(BB_POLL_USERS)->insert([
                 'topic_id' => $topic_id,
@@ -102,8 +100,17 @@ switch ($mode) {
                 'vote_ip' => USER_IP,
                 'vote_dt' => TIMENOW,
             ]);
-        } catch (Nette\Database\UniqueConstraintViolationException $e) {
-            // Ignore duplicate entry (equivalent to INSERT IGNORE)
+        } catch (Nette\Database\UniqueConstraintViolationException) {
+            bb_die(__('ALREADY_VOTED'));
+        }
+
+        $affected_rows = DB()->table(BB_POLL_VOTES)
+            ->where('topic_id', $topic_id)
+            ->where('vote_id', $vote_id)
+            ->update(['vote_result' => new Nette\Database\SqlLiteral('vote_result + 1')]);
+
+        if ($affected_rows != 1) {
+            bb_die(__('NO_VOTE_OPTION'));
         }
         CACHE('bb_poll_data')->rm("poll_{$topic_id}");
         bb_die(__('VOTE_CAST'));

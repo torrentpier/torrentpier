@@ -16,6 +16,7 @@ use App\Http\Controllers\Api\Ajax\Concerns\AjaxResponse;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
+use TorrentPier\Topic\Guard;
 use TorrentPier\TorrServerAPI;
 
 /**
@@ -44,24 +45,45 @@ class FfprobeInfoController
 
         $body = $request->getParsedBody() ?? [];
 
-        $topicId = $body['topic_id'] ?? '';
-        if (empty($topicId) || !is_numeric($topicId)) {
+        $topicIdRaw = $body['topic_id'] ?? '';
+        if (empty($topicIdRaw) || !is_numeric($topicIdRaw)) {
             return $this->error(__('INVALID_TOPIC_ID'));
         }
+        $topicId = (int)$topicIdRaw;
 
-        $fileIndex = $body['file_index'] ?? null;
-        if (!is_numeric($fileIndex) || $fileIndex < 0) {
-            return $this->error(__('TORRSERVER_INVALID_REQUEST') . ": file_index=$fileIndex");
+        $fileIndexRaw = $body['file_index'] ?? null;
+        if (!is_numeric($fileIndexRaw) || (int)$fileIndexRaw < 0) {
+            return $this->error(__('TORRSERVER_INVALID_REQUEST'));
+        }
+        $fileIndex = (int)$fileIndexRaw;
+
+        $tor = DB()->fetch_row('
+            SELECT forum_id, info_hash, info_hash_v2, tor_status, poster_id
+            FROM ' . BB_BT_TORRENTS . "
+            WHERE topic_id = {$topicId}
+            LIMIT 1
+        ");
+        if (!$tor) {
+            return $this->error(__('INVALID_TOPIC_ID_DB'));
         }
 
-        $infoHash = (string)($body['info_hash'] ?? '');
-        if (!$infoHash || !ctype_xdigit($infoHash)) {
-            return $this->error(__('TORRSERVER_INVALID_REQUEST') . ": info_hash=$infoHash");
+        $isAuth = auth(AUTH_ALL, (int)$tor['forum_id'], userdata());
+        if (empty($isAuth['auth_download'])) {
+            return $this->error(__('SORRY_AUTH_VIEW_ATTACH'));
+        }
+
+        $torStatus = $tor['tor_status'];
+        if (!IS_AM && isset(config()->get('tracker.tor_frozen')[$torStatus]) && !(isset(config()->get('tracker.tor_frozen_author_download')[$torStatus]) && Guard::isAuthor($tor['poster_id']))) {
+            return $this->error(__('TOR_STATUS_FORBIDDEN') . __('TOR_STATUS_NAME')[$torStatus]);
+        }
+
+        $infoHash = bin2hex((string)($tor['info_hash'] ?: $tor['info_hash_v2']));
+        if ($infoHash === '' || !ctype_xdigit($infoHash)) {
+            return $this->error(__('TORRSERVER_INVALID_REQUEST'));
         }
 
         $isAudio = isset($body['is_audio']) && $body['is_audio'];
 
-        // Get ffprobe info from TorrServer
         $ffpInfo = new TorrServerAPI()->getFfpInfo($infoHash, $fileIndex, $topicId);
         if (!$ffpInfo || !isset($ffpInfo->{$fileIndex})) {
             return $this->error(__('TORRSERVER_UNAVAILABLE'));
@@ -71,33 +93,31 @@ class FfprobeInfoController
         $responseData = ['file_index' => $fileIndex];
 
         if (isset($ffpInfo->streams)) {
-            // Video codec information
             $videoCodecInfo = null;
             $videoCodecIndex = array_search('video', array_column($ffpInfo->streams, 'codec_type'));
             if (\is_int($videoCodecIndex)) {
                 $videoCodecInfo = $ffpInfo->streams[$videoCodecIndex];
             }
 
-            // Audio codec information
             $audioTracks = array_filter($ffpInfo->streams, fn ($e) => $e->codec_type === 'audio');
 
-            // Audio tracks information
             $audioDub = array_map(/**
              * @throws BindingResolutionException
              */ function ($stream) {
-                $result = '<span class="warnColor2">' . \sprintf(__('AUDIO_TRACK'), (!isset($stream->index) || $stream->index === 0) ? 1 : $stream->index) . '</span><br/>';
+                $result = '<span class="warnColor2">' . \sprintf(__('AUDIO_TRACK'), (!isset($stream->index) || $stream->index === 0) ? 1 : (int)$stream->index) . '</span><br/>';
 
                 if (isset($stream->tags->language)) {
+                    $lang = htmlCHR(mb_strtoupper((string)$stream->tags->language, DEFAULT_CHARSET));
                     if (isset($stream->tags->title)) {
-                        $result .= '<b>' . mb_strtoupper($stream->tags->language, DEFAULT_CHARSET) . ' (' . $stream->tags->title . ')</b>';
+                        $result .= '<b>' . $lang . ' (' . htmlCHR((string)$stream->tags->title) . ')</b>';
                     } else {
-                        $result .= '<b>' . mb_strtoupper($stream->tags->language, DEFAULT_CHARSET) . '</b>';
+                        $result .= '<b>' . $lang . '</b>';
                     }
                     $result .= '<br/>';
                 }
 
                 if (!empty($stream->codec_name)) {
-                    $result .= \sprintf(__('AUDIO_CODEC'), $stream->codec_long_name, mb_strtoupper($stream->codec_name, DEFAULT_CHARSET)) . '<br/>';
+                    $result .= \sprintf(__('AUDIO_CODEC'), htmlCHR((string)($stream->codec_long_name ?? '')), htmlCHR(mb_strtoupper((string)$stream->codec_name, DEFAULT_CHARSET))) . '<br/>';
                 }
                 if (!empty($stream->bit_rate)) {
                     $result .= \sprintf(__('BITRATE'), $this->formatBitrate((int)$stream->bit_rate)) . '<br/>';
@@ -106,20 +126,19 @@ class FfprobeInfoController
                     $result .= \sprintf(__('SAMPLE_RATE'), $this->formatSampleRate((int)$stream->sample_rate)) . '<br/>';
                 }
                 if (!empty($stream->channels)) {
-                    $result .= \sprintf(__('CHANNELS'), $stream->channels) . '<br/>';
+                    $result .= \sprintf(__('CHANNELS'), (int)$stream->channels) . '<br/>';
                 }
                 if (!empty($stream->channel_layout)) {
-                    $result .= \sprintf(__('CHANNELS_LAYOUT'), $stream->channel_layout);
+                    $result .= \sprintf(__('CHANNELS_LAYOUT'), htmlCHR((string)$stream->channel_layout));
                 }
 
                 return $result;
             }, $audioTracks);
 
-            // Generate output data
             $data = [
-                'filesize' => \sprintf(__('FILESIZE') . ': <b>%s</b>', humn_size($ffpInfo->format->size)),
-                'resolution' => (!$isAudio && isset($videoCodecInfo)) ? \sprintf(__('RESOLUTION'), $videoCodecInfo->width . 'x' . $videoCodecInfo->height) : '',
-                'video_codec' => (!$isAudio && isset($videoCodecInfo->codec_name)) ? \sprintf(__('VIDEO_CODEC'), $videoCodecInfo->codec_long_name, mb_strtoupper($videoCodecInfo->codec_name, DEFAULT_CHARSET)) : '',
+                'filesize' => \sprintf(__('FILESIZE') . ': <b>%s</b>', humn_size((float)($ffpInfo->format->size ?? 0))),
+                'resolution' => (!$isAudio && isset($videoCodecInfo)) ? \sprintf(__('RESOLUTION'), (int)($videoCodecInfo->width ?? 0) . 'x' . (int)($videoCodecInfo->height ?? 0)) : '',
+                'video_codec' => (!$isAudio && isset($videoCodecInfo->codec_name)) ? \sprintf(__('VIDEO_CODEC'), htmlCHR((string)($videoCodecInfo->codec_long_name ?? '')), htmlCHR(mb_strtoupper((string)$videoCodecInfo->codec_name, DEFAULT_CHARSET))) : '',
                 'audio_dub' => implode('<hr/>', $audioDub),
             ];
 

@@ -42,15 +42,17 @@ readonly class EnsureAdmin implements MiddlewareInterface
         }
 
         if (IS_GUEST) {
-            return new RedirectResponse(LOGIN_URL . '?redirect=admin/index.php');
+            return new RedirectResponse(LOGIN_URL . '?redirect=' . rawurlencode('/admin/index.php'));
         }
 
         if (!IS_ADMIN) {
-            bb_die(__('NOT_ADMIN'));
+            bb_die(__('NOT_ADMIN'), 403);
         }
 
         if (!userdata('session_admin')) {
-            $redirect = url_arg((string)$request->getUri(), 'admin', 1);
+            $uri = $request->getUri();
+            $pathWithQuery = $uri->getPath() . ($uri->getQuery() !== '' ? '?' . $uri->getQuery() : '');
+            $redirect = rawurlencode(url_arg($pathWithQuery, 'admin', 1, '&'));
 
             return new RedirectResponse(LOGIN_URL . "?redirect=$redirect");
         }

@@ -32,11 +32,6 @@ if ($group_id) {
         bb_die("Invalid group data [group_id: {$group_id}]");
     }
     $is_moderator = (userdata('user_id') == $group_info['group_moderator'] || IS_ADMIN);
-
-    // Assert canonical URL for SEO-friendly routing
-    if (request()->attributes->get('semantic_route') && request()->attributes->get('semantic_route_type') === 'groups') {
-        TorrentPier\Router\SemanticUrl\UrlBuilder::assertCanonical('groups', $group_id, $group_info['group_name']);
-    }
 }
 
 if (!$group_id) {
@@ -202,7 +197,8 @@ if (!$group_id) {
         }
 
         if (request()->post->has('add')) {
-            if (request()->post->has('username') && !($row = get_userdata(request()->post->get('username'), true))) {
+            $addUsername = request()->post->getString('username');
+            if ($addUsername === '' || !($row = get_userdata($addUsername, true))) {
                 set_die_append_msg(group_id: $group_id);
                 bb_die(__('COULD_NOT_ADD_USER'));
             }
@@ -326,6 +322,14 @@ if (!$group_id) {
         }
     }
 
+    if (
+        ($group_info['group_type'] != GROUP_HIDDEN || $is_group_member || $is_moderator)
+        && request()->attributes->get('semantic_route')
+        && request()->attributes->get('semantic_route_type') === 'groups'
+    ) {
+        TorrentPier\Router\SemanticUrl\UrlBuilder::assertCanonical('groups', $group_id, $group_info['group_name']);
+    }
+
     if (userdata('user_id') == $group_moderator['user_id']) {
         $group_details = __('ARE_GROUP_MODERATOR');
         $s_hidden_fields = '<input type="hidden" name="' . POST_GROUPS_URL . '" value="' . $group_id . '" />';
@@ -415,14 +419,18 @@ if (!$group_id) {
 
     switch ($view_mode) {
         case 'releases':
-            // TODO Correct SQL to posts with attach and limit them, optimization
+            if ($group_info['group_type'] == GROUP_HIDDEN && !$is_group_member && !$is_moderator) {
+                bb_die(__('GROUP_NOT_EXIST'));
+            }
 
             if (!$group_info['release_group']) {
                 set_die_append_msg(group_id: $group_id);
                 bb_die(__('NOT_A_RELEASE_GROUP'));
             }
 
-            // Count releases for pagination
+            $excluded_forums_csv = user()->get_excluded_forums(AUTH_READ);
+            $excluded_forums_sql = $excluded_forums_csv ? "AND p.forum_id NOT IN({$excluded_forums_csv})" : '';
+
             $all_releases = DB()->fetch_rowset('
 				SELECT p.topic_id, p.forum_id, p.poster_id, t.topic_title, t.topic_time, f.forum_name, u.username, u.avatar_ext_id, u.user_opt, u.user_rank
 				FROM ' . BB_POSTS . ' p
@@ -430,6 +438,7 @@ if (!$group_id) {
 				LEFT JOIN ' . BB_FORUMS . ' f ON(p.forum_id= f.forum_id)
 				LEFT JOIN ' . BB_USERS . " u ON(p.poster_id = u.user_id)
 				WHERE p.poster_rg_id = {$group_id}
+					{$excluded_forums_sql}
 				ORDER BY t.topic_time DESC
 				LIMIT {$rel_limit}
 			");
@@ -444,6 +453,7 @@ if (!$group_id) {
 				LEFT JOIN ' . BB_FORUMS . ' f ON(p.forum_id= f.forum_id)
 				LEFT JOIN ' . BB_USERS . " u ON(p.poster_id = u.user_id)
 				WHERE p.poster_rg_id = {$group_id}
+					{$excluded_forums_sql}
 				ORDER BY t.topic_time DESC
 				LIMIT {$start}, {$per_page}
 			";

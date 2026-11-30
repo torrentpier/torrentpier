@@ -118,11 +118,12 @@ class TopicTplController
                 $val['tpl-id-save'] = $tplId;
                 $val['tpl-last-edit-tst'] = $tplData['tpl_last_edit_tm'];
 
+                $lastEditUser = get_userdata((int)$tplData['tpl_last_edit_by']);
                 $responseData['val'] = $val;
                 $responseData['html'] = [
                     'tpl-name-old-save' => $tplData['tpl_name'],
                     'tpl-last-edit-time' => bb_date($tplData['tpl_last_edit_tm'], 'd-M-y H:i'),
-                    'tpl-last-edit-by' => profile_url(get_userdata((int)$tplData['tpl_last_edit_by'])),
+                    'tpl-last-edit-by' => $lastEditUser ? profile_url($lastEditUser) : __('GUEST'),
                 ];
                 $responseData['tpl_rules_href'] = POST_URL . $tplData['tpl_rules_post_id'] . '#' . $tplData['tpl_rules_post_id'];
                 break;

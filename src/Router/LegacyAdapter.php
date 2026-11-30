@@ -50,15 +50,16 @@ class LegacyAdapter
     {
         $selfBootstrap = $this->options['self_bootstrap'] ?? false;
 
-        // Make route parameters available to the controller
         foreach ($args as $key => $value) {
             request()->query->set($key, $value);
+            request()->attributes->set($key, $value);
         }
 
-        // Set options as query parameters (for routes that need specific params)
         foreach (['mode', 'map', 'action'] as $param) {
             if (isset($this->options[$param])) {
                 request()->query->set($param, $this->options[$param]);
+                request()->attributes->set($param, $this->options[$param]);
+                request()->post->remove($param);
             }
         }
 
@@ -111,15 +112,18 @@ class LegacyAdapter
             throw $e;
         }
 
-        // Build PSR-7 response
-        $response = new Response;
+        $statusCode = http_response_code();
+        $response = new Response('php://memory', \is_int($statusCode) && $statusCode >= 100 ? $statusCode : 200);
 
-        // Transfer any headers that were set
         if (!headers_sent()) {
             foreach (headers_list() as $header) {
                 if (str_contains($header, ':')) {
                     [$name, $value] = explode(':', $header, 2);
-                    $response = $response->withHeader(trim($name), trim($value));
+                    $headerName = trim($name);
+                    if (strcasecmp($headerName, 'Set-Cookie') === 0) {
+                        continue;
+                    }
+                    $response = $response->withAddedHeader($headerName, trim($value));
                 }
             }
         }

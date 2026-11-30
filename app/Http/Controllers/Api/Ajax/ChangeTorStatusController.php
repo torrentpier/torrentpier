@@ -78,46 +78,36 @@ class ChangeTorStatusController
      */
     private function handleStatus(array $body, int $topicId, array $tor, string|false $comment): ResponseInterface
     {
-        $newStatus = (int)($body['status'] ?? -1);
+        if (!isset($body['status'])) {
+            return $this->error(__('TOR_DONT_CHANGE'));
+        }
 
-        // Check status validity
-        if (!isset(__('TOR_STATUS_NAME')[$newStatus])) {
+        if (!is_numeric($body['status'])) {
             return $this->error(__('TOR_STATUS_FAILED'));
         }
 
-        if (!isset($body['status'])) {
-            return $this->error(__('TOR_DONT_CHANGE'));
+        $newStatus = (int)$body['status'];
+
+        if (!isset(__('TOR_STATUS_NAME')[$newStatus])) {
+            return $this->error(__('TOR_STATUS_FAILED'));
         }
 
         if (!IS_AM) {
             return $this->error(__('NOT_MODERATOR'));
         }
 
-        // Error if same status
         if ($tor['tor_status'] == $newStatus) {
             return $this->error(__('TOR_STATUS_DUB'));
         }
 
-        // Prohibition on changing/assigning CH-status by moderator
         if ($newStatus == TOR_CLOSED_CPHOLD && !IS_ADMIN) {
             return $this->error(__('TOR_DONT_CHANGE'));
         }
 
-        // Check rights to change status
-        if ($tor['tor_status'] == TOR_CLOSED_CPHOLD) {
-            if (!IS_ADMIN) {
-                if ($error = $this->verifyModRights($tor['forum_id'])) {
-                    return $error;
-                }
-            }
-            DB()->query('UPDATE ' . BB_TOPICS . ' SET topic_status = ' . TOPIC_UNLOCKED . " WHERE topic_id = {$tor['topic_id']} LIMIT 1");
-        } else {
-            if ($error = $this->verifyModRights($tor['forum_id'])) {
-                return $error;
-            }
+        if ($error = $this->verifyModRights((int)$tor['forum_id'])) {
+            return $error;
         }
 
-        // Confirmation of status change set by another moderator
         if ($tor['tor_status'] != TOR_NOT_APPROVED && $tor['checked_user_id'] != userdata('user_id') && $tor['checked_time'] + 2 * 3600 > TIMENOW) {
             if (empty($body['confirmed'])) {
                 $msg = __('TOR_STATUS_OF') . ' ' . __('TOR_STATUS_NAME')[$tor['tor_status']] . "\n\n";
@@ -126,6 +116,10 @@ class ChangeTorStatusController
 
                 return $this->promptConfirm($msg);
             }
+        }
+
+        if ($tor['tor_status'] == TOR_CLOSED_CPHOLD) {
+            DB()->query('UPDATE ' . BB_TOPICS . ' SET topic_status = ' . TOPIC_UNLOCKED . " WHERE topic_id = {$tor['topic_id']} LIMIT 1");
         }
 
         Moderation::changeStatus($topicId, $newStatus);
@@ -173,9 +167,10 @@ class ChangeTorStatusController
             return $this->error(__('MODULE_OFF'));
         }
 
-        // Only the torrent's release author or a moderator/admin may reply.
-        if (!IS_AM && (int)$tor['poster_id'] !== (int)userdata('user_id')) {
-            return $this->error(__('NOT_MODERATOR'));
+        if ((int)$tor['poster_id'] !== (int)userdata('user_id')) {
+            if ($error = $this->verifyModRights((int)$tor['forum_id'])) {
+                return $error;
+            }
         }
 
         if (empty($tor['checked_user_id'])) {

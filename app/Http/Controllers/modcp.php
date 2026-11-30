@@ -171,13 +171,13 @@ if (request()->post->has('cancel') || IS_GUEST) {
 $is_auth = auth(AUTH_ALL, $forum_id, userdata());
 $is_moderator = (IS_AM);
 
+$is_self_mod = false;
 if ($mode == 'ip') {
-    // Moderator can view IP in all forums
     $is_auth['auth_mod'] = $is_moderator;
 } elseif ($mode == 'move' && !$is_auth['auth_mod']) {
-    // User can move his own topic if this forum is "self_moderated"
     if ($topic_id && $topic_row['self_moderated'] && $topic_row['topic_poster'] == userdata('user_id')) {
         $is_auth['auth_mod'] = true;
+        $is_self_mod = true;
 
         request()->post->set('insert_bot_msg', 1);
         request()->post->remove('topic_id_list');
@@ -281,6 +281,19 @@ switch ($mode) {
 
         if ($confirmed) {
             $new_forum_id = request()->post->getInt('new_forum');
+            if (!$new_forum_id || !DB()->fetch_row('SELECT forum_id FROM ' . BB_FORUMS . " WHERE forum_id = {$new_forum_id} LIMIT 1")) {
+                bb_die(__('FORUM_NOT_EXIST'));
+            }
+            if (!IS_ADMIN) {
+                $new_forum_auth = auth(AUTH_ALL, $new_forum_id, userdata());
+                if ($is_self_mod) {
+                    if (!$new_forum_auth['auth_view'] || !$new_forum_auth['auth_post']) {
+                        bb_die(__('NOT_MODERATOR'), 403);
+                    }
+                } elseif (!$new_forum_auth['auth_mod']) {
+                    bb_die(__('NOT_MODERATOR'), 403);
+                }
+            }
             $result = TorrentPier\Legacy\Admin\Common::topic_move($req_topics, $new_forum_id, $forum_id, request()->post->has('move_leave_shadow'), request()->post->has('insert_bot_msg'), request()->post->get('reason_move_bot'));
 
             //Обновление кеша новостей на главной
@@ -487,6 +500,13 @@ switch ($mode) {
 
                 DB()->sql_freeresult($result);
 
+                if (!IS_ADMIN) {
+                    $new_forum_auth = auth(AUTH_MOD, $new_forum_id, userdata());
+                    if (!$new_forum_auth['auth_mod']) {
+                        bb_die(__('NOT_MODERATOR'), 403);
+                    }
+                }
+
                 $first_post_id = min(explode(',', $post_id_sql));
 
                 $sql = 'INSERT INTO ' . BB_TOPICS . " (topic_title, topic_poster, topic_time, forum_id, topic_status, topic_type, topic_first_post_id)
@@ -603,12 +623,13 @@ switch ($mode) {
                     }
                 }
 
+                $split_forum_select_mode = IS_ADMIN ? 'admin' : explode(',', user()->get_not_auth_forums(AUTH_VIEW));
                 template()->assign_vars([
                     'FORUM_NAME' => htmlCHR($forum_name),
                     'U_VIEW_FORUM' => FORUM_URL . $forum_id,
                     'S_SPLIT_ACTION' => FORUM_PATH . 'modcp',
                     'S_HIDDEN_FIELDS' => $s_hidden_fields,
-                    'S_FORUM_SELECT' => get_forum_select('admin', 'new_forum_id', $forum_id),
+                    'S_FORUM_SELECT' => get_forum_select($split_forum_select_mode, 'new_forum_id', $forum_id),
                     'POSTROW' => $postrowList,
                 ]);
             }
@@ -641,21 +662,18 @@ switch ($mode) {
             $no_lookup = true;
         }
 
-        $ip_this_post = ($rdns_ip_num == $ip_this_post) ? gethostbyaddr($ip_this_post) : $ip_this_post;
+        $ip_this_post = (!$no_lookup && $rdns_ip_num == $ip_this_post) ? gethostbyaddr($ip_this_post) : $ip_this_post;
 
         $poster_id = $post_row['poster_id'];
 
         template()->assign_vars([
             'TPL_MODCP_IP' => true,
-            'IP' => $ip_this_post,
-            'U_LOOKUP_IP' => !$no_lookup ? 'modcp?mode=ip&amp;' . POST_POST_URL . "={$post_id}&amp;" . POST_TOPIC_URL . "={$topic_id}&amp;rdns={$ip_this_post}&amp;sid=" . userdata('session_id') : '',
+            'IP' => htmlCHR($ip_this_post),
+            'U_LOOKUP_IP' => !$no_lookup ? 'modcp?mode=ip&amp;' . POST_POST_URL . "={$post_id}&amp;" . POST_TOPIC_URL . "={$topic_id}&amp;rdns=" . urlencode($ip_this_post) . '&amp;sid=' . userdata('session_id') : '',
         ]);
         unset($no_lookup);
 
-        //
-        // Get other IP's this user has posted under
-        //
-        $where_sql = ($poster_id == $anon) ? "post_username = '{$post_row['post_username']}'" : "poster_id = {$poster_id}";
+        $where_sql = ($poster_id == $anon) ? "post_username = '" . DB()->escape($post_row['post_username']) . "'" : "poster_id = {$poster_id}";
 
         $sql = 'SELECT poster_ip, COUNT(*) AS postings FROM ' . BB_POSTS . " WHERE {$where_sql} GROUP BY poster_ip ORDER BY postings DESC LIMIT 100";
         if (!($result = DB()->sql_query($sql))) {
@@ -676,13 +694,13 @@ switch ($mode) {
                     $ip = __('NOT_AVAILABLE');
                     $no_lookup = true;
                 }
-                $ip = ($rdns_ip_num == $ip || $rdns_ip_num == 'all') ? gethostbyaddr($ip) : $ip;
+                $ip = (!$no_lookup && ($rdns_ip_num == $ip || $rdns_ip_num == 'all')) ? gethostbyaddr($ip) : $ip;
 
                 $iprowList[] = [
                     'ROW_CLASS' => !($i % 2) ? 'row4' : 'row5',
-                    'IP' => $ip,
+                    'IP' => htmlCHR($ip),
                     'POSTS' => $row['postings'],
-                    'U_LOOKUP_IP' => !$no_lookup ? 'modcp?mode=ip&amp;' . POST_POST_URL . "={$post_id}&amp;" . POST_TOPIC_URL . "={$topic_id}&amp;rdns=" . $ip . '&amp;sid=' . userdata('session_id') : '',
+                    'U_LOOKUP_IP' => !$no_lookup ? 'modcp?mode=ip&amp;' . POST_POST_URL . "={$post_id}&amp;" . POST_TOPIC_URL . "={$topic_id}&amp;rdns=" . urlencode($ip) . '&amp;sid=' . userdata('session_id') : '',
                 ];
                 unset($no_lookup);
 

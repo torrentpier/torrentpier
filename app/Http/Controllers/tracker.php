@@ -330,9 +330,10 @@ if (request()->query->has($user_releases_key)) {
     }
 }
 
-// Random release
 if (config()->get('tracker.random_release_button') && request()->query->has('random_release')) {
-    if ($random_release = DB()->fetch_row('SELECT topic_id FROM ' . BB_BT_TORRENTS . ' WHERE tor_status NOT IN(' . implode(', ', array_keys(config()->get('tracker.tor_frozen'))) . ') ORDER BY RAND() LIMIT 1')) {
+    $excluded_forums_csv = user()->get_excluded_forums(AUTH_READ);
+    $excluded_sql = $excluded_forums_csv ? " AND forum_id NOT IN({$excluded_forums_csv})" : '';
+    if ($random_release = DB()->fetch_row('SELECT topic_id FROM ' . BB_BT_TORRENTS . ' WHERE tor_status NOT IN(' . implode(', ', array_keys(config()->get('tracker.tor_frozen'))) . ')' . $excluded_sql . ' ORDER BY RAND() LIMIT 1')) {
         redirect(TOPIC_URL . $random_release['topic_id']);
     } else {
         bb_die(__('NO_MATCH'));
@@ -390,7 +391,7 @@ if (!$set_default) {
     // Get requested cat_id
     $search_in_forums_fary = [];
 
-    if ($req_cat_id = request()->get($cat_key)) {
+    if (($req_cat_id = request()->getString($cat_key)) !== '') {
         if (isset($cat_forum['c'][$req_cat_id])) {
             $valid_forums = $cat_forum['c'][$req_cat_id];
             $forum_val = implode(',', $valid_forums);
@@ -456,7 +457,24 @@ if (!$set_default) {
     }
 
     if (request()->has($hash_key)) {
-        hash_search(request()->get($hash_key));
+        $hashRaw = request()->getString($hash_key);
+        $hashClean = htmlCHR(trim($hashRaw));
+        if ($hashClean === '' || !ctype_xdigit($hashClean)) {
+            bb_die(sprintf(__('HASH_INVALID'), $hashClean));
+        }
+        $hashLen = strlen($hashClean);
+        if ($hashLen === 40) {
+            $hashWhere = "info_hash = UNHEX('{$hashClean}')";
+        } elseif ($hashLen === 64) {
+            $hashWhere = "info_hash_v2 = UNHEX('{$hashClean}')";
+        } else {
+            bb_die(sprintf(__('HASH_INVALID'), $hashClean));
+        }
+        $excludedSql = $excluded_forums_csv ? " AND forum_id NOT IN({$excluded_forums_csv})" : '';
+        if ($hashRow = DB()->fetch_row('SELECT topic_id FROM ' . BB_BT_TORRENTS . " WHERE {$hashWhere}{$excludedSql}")) {
+            redirect(TOPIC_URL . $hashRow['topic_id']);
+        }
+        bb_die(sprintf(__('HASH_NOT_FOUND'), $hashClean));
     }
 
     if (($tm = request()->get($title_match_key)) && is_string($tm)) {

@@ -24,14 +24,12 @@ if ($group_id) {
         bb_die("Invalid group data [group_id: {$group_id}]");
     }
     $is_moderator = (userdata('user_id') == $group_info['group_moderator'] || IS_ADMIN);
-
-    // Assert canonical URL for SEO-friendly routing
-    if (request()->attributes->get('semantic_route') && request()->attributes->get('semantic_route_type') === 'groups_edit') {
-        TorrentPier\Router\SemanticUrl\UrlBuilder::assertCanonical('groups_edit', $group_id, $group_info['group_name']);
-    }
 }
 
 if ($is_moderator) {
+    if (request()->attributes->get('semantic_route') && request()->attributes->get('semantic_route_type') === 'groups_edit') {
+        TorrentPier\Router\SemanticUrl\UrlBuilder::assertCanonical('groups_edit', $group_id, $group_info['group_name']);
+    }
     // Avatar
     if ($submit) {
         $avatarData = request()->getFileAsArray('avatar');
@@ -91,7 +89,7 @@ if ($is_moderator) {
 } else {
     $redirect = '/';
 
-    if ($group_id) {
+    if ($group_id && $group_info['group_type'] != GROUP_HIDDEN) {
         $redirect = url()->group($group_id, $group_info['group_name']);
     }
     redirect($redirect);

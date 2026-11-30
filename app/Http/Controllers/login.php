@@ -38,8 +38,7 @@ define('IN_LOGIN', true);
 
 page_cfg('allow_robots', false);
 
-// Logout
-if (request()->getBool('logout')) {
+if (request()->isPost() && request()->post->getBool('logout')) {
     if (!IS_GUEST) {
         user()->session_end();
     }
@@ -50,45 +49,50 @@ $redirect_url = '/';
 $login_errors = [];
 $loginResult = [];
 
-// Requested redirect
-$queryString = request()->getQueryString() ?? '';
-if (preg_match('/^redirect=([a-z0-9\.#\/\?&=\+\-_]+)/si', $queryString, $matches)) {
-    $redirect_url = $matches[1];
+$queryRedirect = request()->query->get('redirect');
+if (is_string($queryRedirect) && $queryRedirect !== '') {
+    $redirect_url = $queryRedirect;
 
-    if (!str_contains($redirect_url, '?') && $first_amp = strpos($redirect_url, '&')) {
+    if (!str_contains($redirect_url, '?') && ($first_amp = strpos($redirect_url, '&')) !== false) {
         $redirect_url[$first_amp] = '?';
     }
-} elseif ($postRedirect = request()->post->get('redirect')) {
-    $redirect_url = str_replace('&amp;', '&', htmlspecialchars($postRedirect));
+} elseif (is_string($postRedirect = request()->post->get('redirect')) && $postRedirect !== '') {
+    $redirect_url = str_replace('&amp;', '&', $postRedirect);
 } elseif (($referer = request()->getReferer()) && ($parts = @parse_url($referer))) {
     $redirect_url = ($parts['path'] ?? '/') . (isset($parts['query']) ? '?' . $parts['query'] : '');
 }
 
 $redirect_url = str_replace(['&admin=1', '?admin=1'], '', $redirect_url);
+if ($redirect_url !== '' && !str_starts_with($redirect_url, '/') && !preg_match('#^[a-z][a-z0-9+.-]*:#i', $redirect_url)) {
+    $redirect_url = '/' . $redirect_url;
+}
 
-if (!$redirect_url || str_contains(urldecode($redirect_url), "\n") || str_contains(urldecode($redirect_url), "\r") || str_contains(urldecode($redirect_url), ';url')) {
+if (
+    !$redirect_url
+    || !str_starts_with($redirect_url, '/')
+    || str_starts_with($redirect_url, '//')
+    || str_contains($redirect_url, '\\')
+    || str_contains(urldecode($redirect_url), "\n")
+    || str_contains(urldecode($redirect_url), "\r")
+    || str_contains(urldecode($redirect_url), ';url')
+) {
     $redirect_url = '/';
 }
 
 $redirect_url = str_replace('&sid=' . user()->data['session_id'], '', $redirect_url);
 
 if (request()->has('admin') && !IS_AM) {
-    bb_die(__('NOT_ADMIN'));
+    bb_die(__('NOT_ADMIN'), 403);
 }
 
 $mod_admin_login = (IS_AM && !userdata('session_admin'));
 
-// login username & password
 $login_username = ($mod_admin_login) ? userdata('username') : request()->post->get('login_username', '');
 $login_password = request()->post->get('login_password', '');
 
-// Checking for incorrect login/password combination
-$need_captcha = false;
-if (!$mod_admin_login) {
-    $need_captcha = CACHE('bb_login_err')->get('l_err_' . USER_IP);
-    if ($need_captcha < config()->get('auth.invalid_logins')) {
-        $need_captcha = false;
-    }
+$need_captcha = CACHE('bb_login_err')->get('l_err_' . USER_IP);
+if ($need_captcha < config()->get('auth.invalid_logins')) {
+    $need_captcha = false;
 }
 
 // 2FA re-authentication via autologin (cookie-based)
@@ -137,13 +141,15 @@ if (request()->post->has('verify_2fa')) {
     $totpCode = request()->post->get('totp_code', '');
     $recoveryCode = request()->post->get('recovery_code', '');
 
+    $useRecovery = request()->post->has('recovery_code');
+    $digits = max(1, (int)config()->get('auth.two_factor.digits', 6));
+
     if ($recoveryCode && !preg_match('/^[A-Fa-f0-9]{4}-?[A-Fa-f0-9]{4}$/', trim($recoveryCode))) {
         $recoveryCode = '';
     }
-    if ($totpCode && !preg_match('/^\d{6}$/', $totpCode)) {
+    if ($totpCode && !preg_match('/^\d{' . $digits . '}$/', $totpCode)) {
         $totpCode = '';
     }
-    $useRecovery = !empty($recoveryCode);
 
     // Helper to re-render 2FA page with error
     $render2fa = static fn (string $error = '') => print_page('login_2fa.twig', variables: [
@@ -189,10 +195,10 @@ if (request()->post->has('verify_2fa')) {
         return;
     }
 
-    // Verify code
+    $regeneratedCodes = null;
     if ($useRecovery) {
         $hashedCodes = json_decode($userdata['totp_recovery_codes'], true) ?: [];
-        $codeIndex = two_factor()->verifyRecoveryCode($recoveryCode, $hashedCodes);
+        $codeIndex = $recoveryCode !== '' ? two_factor()->verifyRecoveryCode($recoveryCode, $hashedCodes) : false;
 
         if ($codeIndex === false) {
             two_factor()->incrementAttempts($userId);
@@ -200,9 +206,9 @@ if (request()->post->has('verify_2fa')) {
 
             return;
         }
-        two_factor()->consumeRecoveryCode($userId, $codeIndex, $hashedCodes);
+        $regeneratedCodes = two_factor()->consumeRecoveryCode($userId, $codeIndex, $hashedCodes);
     } else {
-        if (!two_factor()->verifyCode($decryptedSecret, $totpCode, $userId)) {
+        if ($totpCode === '' || !two_factor()->verifyCode($decryptedSecret, $totpCode, $userId)) {
             two_factor()->incrementAttempts($userId);
             $render2fa(__('TWO_FACTOR_INVALID_CODE'));
 
@@ -235,6 +241,15 @@ if (request()->post->has('verify_2fa')) {
     }
 
     bb_setcookie('bb_2fa_reauth', '', COOKIE_EXPIRED, true);
+
+    if (!empty($regeneratedCodes)) {
+        $downloadToken = bin2hex(random_bytes(16));
+        CACHE('bb_cache')->set('2fa_recovery_' . $downloadToken, [
+            'user_id' => $userId,
+            'codes' => $regeneratedCodes,
+        ], 600);
+        redirect(FORUM_PATH . 'profile/two-step?action=recovery&token=' . $downloadToken);
+    }
 
     if ($redirect_url == '/' . LOGIN_URL || $redirect_url == LOGIN_URL) {
         $redirect_url = '/';
@@ -288,23 +303,18 @@ if (request()->post->has('login')) {
     }
 
     if (empty($loginResult['2fa_required'])) {
-        if (!$mod_admin_login) {
-            $login_err = CACHE('bb_login_err')->get('l_err_' . USER_IP);
-            if ($login_err > config()->get('auth.invalid_logins')) {
-                $need_captcha = true;
-            }
-            CACHE('bb_login_err')->set('l_err_' . USER_IP, ($login_err + 1), 3600);
-        } else {
-            $need_captcha = false;
+        $login_err = (int)CACHE('bb_login_err')->get('l_err_' . USER_IP);
+        if ($login_err >= config()->get('auth.invalid_logins')) {
+            $need_captcha = true;
         }
+        CACHE('bb_login_err')->set('l_err_' . USER_IP, ($login_err + 1), 3600);
     }
 }
 
-// Login page
 if (IS_GUEST || $mod_admin_login) {
     print_page('login.twig', variables: [
         'LOGIN_USERNAME' => htmlCHR($login_username),
-        'LOGIN_PASSWORD' => htmlCHR($login_password),
+        'LOGIN_PASSWORD' => '',
         'ERROR_MESSAGE' => implode('<br />', $login_errors),
         'ADMIN_LOGIN' => $mod_admin_login,
         'REDIRECT_URL' => htmlCHR($redirect_url),

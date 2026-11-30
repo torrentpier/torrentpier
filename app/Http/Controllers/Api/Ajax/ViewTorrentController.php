@@ -54,15 +54,18 @@ class ViewTorrentController
             return $this->error(__('ERROR_BUILD'));
         }
 
-        // Check rights
+        if (config()->get('bt_disable_dht') && IS_GUEST) {
+            return $this->error(__('BT_PRIVATE_TRACKER'));
+        }
+
         $isAuth = auth(AUTH_ALL, $topic['forum_id'], userdata());
-        if (!$isAuth['auth_view']) {
+        if (!$isAuth['auth_read']) {
             return $this->error(__('SORRY_AUTH_VIEW_ATTACH'));
         }
 
         $filename = Attachment::getPath($topicId);
         if (!files()->isFile($filename) || !$fileContents = files()->get($filename)) {
-            return $this->error(__('ERROR_NO_ATTACHMENT') . "\n\n" . htmlCHR($filename));
+            return $this->error(__('ERROR_NO_ATTACHMENT'));
         }
 
         try {
@@ -71,6 +74,10 @@ class ViewTorrentController
             return $this->response([
                 'html' => htmlCHR(__('TORFILE_INVALID') . ': ' . $e->getMessage()),
             ]);
+        }
+
+        if (IS_GUEST && !empty($tor['info']['private'])) {
+            return $this->error(__('BT_PRIVATE_TORRENT'));
         }
 
         $torrent = new FileList($tor);
