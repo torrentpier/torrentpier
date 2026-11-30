@@ -72,7 +72,7 @@ if (request()->query->has('adv')) {
     unset($adv);
 }
 
-$submit = request()->post->has('submit');
+$submit = request()->isPost() && request()->post->has('submit');
 
 /**
  * Start program proper
@@ -82,7 +82,11 @@ if ($submit) {
 
     if (!empty($forum_id)) {
         if (request()->post->has('simpleauth')) {
-            $simple_ary = $simple_auth_ary[request()->post->getInt('simpleauth')];
+            $simple_idx = request()->post->getInt('simpleauth', -1);
+            if (!isset($simple_auth_ary[$simple_idx])) {
+                bb_die(__('WRONG_INPUT'), 400);
+            }
+            $simple_ary = $simple_auth_ary[$simple_idx];
 
             for ($i = 0, $iMax = count($simple_ary); $i < $iMax; $i++) {
                 $sql .= (($sql != '') ? ', ' : '') . $forum_auth_fields[$i] . ' = ' . $simple_ary[$i];

@@ -38,8 +38,15 @@ $start_time = TIMENOW;
 
 $mode = request()->getString('mode');
 
+if ($mode === 'submit' && !request()->isPost()) {
+    bb_die('CSRF token mismatch.', 419);
+}
+if ($mode === 'refresh' && !request()->isPost() && !TorrentPier\Http\Csrf::verify(request()->query->get(TorrentPier\Http\Csrf::FIELD))) {
+    bb_die('CSRF token mismatch.', 419);
+}
+
 // check if the user has choosen to stop processing
-if (request()->has('cancel_button')) {
+if (request()->isPost() && request()->post->has('cancel_button')) {
     // update the rebuild_status
     if ($last_session_id) {
         DB()->query('
@@ -59,7 +66,7 @@ $start = abs(request()->getInt('start'));
 $total_posts = get_total_posts();
 
 // clear the search tables and clear mode (delete or truncate)
-$clear_search = request()->getInt('clear_search');
+$clear_search = ($mode === 'submit' && request()->isPost()) ? request()->post->getInt('clear_search') : 0;
 
 // get the number of total/session posts already processed
 $total_posts_processed = !empty($last_session_data['end_post_id'])
@@ -142,7 +149,7 @@ set_time_limit($time_limit + 20);
 // check if we are should start processing
 if ($mode == 'submit' || $mode == 'refresh') {
     // check if we are in the beginning of processing
-    if ($start == 0) {
+    if ($start == 0 && $mode === 'submit') {
         $last_session_data = get_empty_last_session_data();
         clear_search_tables($clear_search);
     }
@@ -253,6 +260,7 @@ if ($mode == 'submit' || $mode == 'refresh') {
         $form_parameters .= '&post_limit=' . $post_limit;
         $form_parameters .= '&time_limit=' . $time_limit;
         $form_parameters .= '&refresh_rate=' . $refresh_rate;
+        $form_parameters .= '&' . TorrentPier\Http\Csrf::FIELD . '=' . rawurlencode(TorrentPier\Http\Csrf::token());
 
         $form_action = 'admin_rebuild_search.php?mode=refresh' . $form_parameters;
         $next_button = __('NEXT');
@@ -312,7 +320,7 @@ if ($mode == 'submit' || $mode == 'refresh') {
     // calculate the final (estimated) values
     $final_search_tables_size = '';
 
-    if ($search_tables_size) {
+    if ($search_tables_size && $session_percent > 0) {
         $start_search_tables_size = $last_session_data['search_size'];
         $final_search_tables_size = $start_search_tables_size + round(($search_tables_size - $start_search_tables_size) * (100 / $session_percent));
     }
@@ -324,7 +332,7 @@ if ($mode == 'submit' || $mode == 'refresh') {
     } else {
         $session_average_cycle_time = 0;
     }
-    $session_estimated_time = round($session_time * (100 / $session_percent)) - $session_time;
+    $session_estimated_time = ($session_percent > 0) ? round($session_time * (100 / $session_percent)) - $session_time : 0;
 
     // create the percent boxes
     create_percent_box('session', create_percent_color($session_percent), $session_percent);

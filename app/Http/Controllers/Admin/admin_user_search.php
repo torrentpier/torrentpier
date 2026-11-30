@@ -714,7 +714,7 @@ if (!request()->get('dosearch')) {
 									AND aa.forum_id = ' . $moderators_forum . '
 									AND aa.forum_perm & ' . BF_AUTH_MOD . '
 									AND u.user_id <> ' . GUEST_UID . '
-								GROUP BY u.user_id, u.username, u.user_email, u.user_posts, u.user_regdate, u.user_level, u.user_active, u.user_lastvisit';
+								GROUP BY u.user_id, u.username, u.user_rank, u.user_email, u.user_posts, u.user_regdate, u.user_level, u.user_active, u.user_lastvisit';
             break;
 
         case 'search_misc':
@@ -801,8 +801,10 @@ if (!request()->get('dosearch')) {
                 break;
 
             case 'username':
+            default:
                 $sort = 'username';
                 $select_sql .= 'u.username';
+                break;
         }
     } else {
         $sort = 'username';
@@ -903,7 +905,7 @@ if (!request()->get('dosearch')) {
         template()->assign_block_vars('userrow', [
             'ROW_CLASS' => $row_class,
             'USER' => profile_url($rowset[$i], true),
-            'EMAIL' => $rowset[$i]['user_email'],
+            'EMAIL' => htmlCHR((string)$rowset[$i]['user_email']),
             'JOINDATE' => bb_date($rowset[$i]['user_regdate']),
             'LASTVISIT' => $rowset[$i]['user_lastvisit'] ? bb_date($rowset[$i]['user_lastvisit']) : __('NEVER'),
             'POSTS' => $rowset[$i]['user_posts'],

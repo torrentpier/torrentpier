@@ -134,9 +134,6 @@ class Common
                     break;
                 }
 
-                // Check for left-overs after deleted posts
-                DB()->query('DELETE FROM ' . BB_TOPICS . ' WHERE topic_first_post_id NOT IN (SELECT post_id FROM ' . BB_POSTS . ')');
-
                 $tmp_sync_topics = 'tmp_sync_topics';
 
                 DB()->query("
@@ -158,9 +155,9 @@ class Common
 				SELECT
 					t.topic_id,
 					COUNT(p.post_id) AS total_posts,
-					MIN(p.post_id) AS topic_first_post_id,
-					MAX(p.post_id) AS topic_last_post_id,
-					MAX(p.post_time) AS topic_last_post_time
+					COALESCE(MIN(p.post_id), 0) AS topic_first_post_id,
+					COALESCE(MAX(p.post_id), 0) AS topic_last_post_id,
+					COALESCE(MAX(p.post_time), 0) AS topic_last_post_time
 				FROM      " . BB_TOPICS . ' t
 				LEFT JOIN ' . BB_POSTS . ' p ON(p.topic_id = t.topic_id)
 				WHERE t.topic_status != ' . TOPIC_MOVED . "
@@ -178,6 +175,7 @@ class Common
 					t.topic_last_post_time = tmp.topic_last_post_time
 				WHERE
 					t.topic_id = tmp.topic_id
+					AND tmp.total_posts > 0
 			');
 
                 if ($topics = DB()->fetch_rowset('SELECT topic_id FROM ' . $tmp_sync_topics . ' WHERE total_posts = 0', 'topic_id')) {
@@ -261,7 +259,7 @@ class Common
         if ($prune) {
             $sync_forums[$forum_id] = true;
         } else {
-            $where_sql = ($forum_csv = get_id_csv($forum_id)) ? "AND forum_id IN({$forum_csv})" : '';
+            $where_sql = ($forum_id !== null && ($forum_csv = get_id_csv($forum_id))) ? "AND forum_id IN({$forum_csv})" : '';
 
             $sql = '
 			SELECT topic_id, forum_id, topic_title, topic_status
@@ -357,7 +355,7 @@ class Common
 		UPDATE
 			{$tmp_user_posts} tmp, " . BB_USERS . ' u
 		SET
-			u.user_posts = u.user_posts - tmp.user_posts
+			u.user_posts = IF(u.user_posts > tmp.user_posts, u.user_posts - tmp.user_posts, 0)
 		WHERE
 			u.user_id = tmp.user_id
 	');
@@ -478,7 +476,7 @@ class Common
         }
 
         // Get topics info
-        $where_sql = ($forum_csv = get_id_csv($from_forum_id)) ? "AND forum_id IN({$forum_csv})" : '';
+        $where_sql = ($from_forum_id !== null && ($forum_csv = get_id_csv($from_forum_id))) ? "AND forum_id IN({$forum_csv})" : '';
 
         $sql = 'SELECT * FROM ' . BB_TOPICS . " WHERE topic_id IN({$topic_csv}) AND topic_status != " . TOPIC_MOVED . " {$where_sql}";
 
@@ -577,7 +575,7 @@ class Common
 
         // Get required params
         if ($del_user_posts) {
-            if (!$user_csv = get_id_csv($user_id)) {
+            if ($user_id === null || !$user_csv = get_id_csv($user_id)) {
                 return false;
             }
         } else {
@@ -613,7 +611,7 @@ class Common
             $sync_users = explode(',', $user_csv);
         } else {
             $sql = '
-			SELECT p.topic_id, p.forum_id, t.topic_title
+			SELECT t.topic_id, t.forum_id, t.topic_title
 			FROM ' . BB_POSTS . ' p, ' . BB_TOPICS . " t
 			WHERE p.post_id IN({$post_csv})
 				AND t.topic_id = p.topic_id
@@ -736,9 +734,8 @@ class Common
 
         if ($delete_posts) {
             self::post_delete('user', $user_id);
-        } else {
-            DB()->query('UPDATE ' . BB_POSTS . ' SET poster_id = ' . DELETED . " WHERE poster_id IN({$user_csv})");
         }
+        DB()->query('UPDATE ' . BB_POSTS . ' SET poster_id = ' . DELETED . " WHERE poster_id IN({$user_csv})");
 
         DB()->query('UPDATE ' . BB_GROUPS . " SET group_moderator = 2 WHERE group_single_user = 0 AND group_moderator IN({$user_csv})");
         DB()->query('UPDATE ' . BB_TOPICS . ' SET topic_poster = ' . DELETED . " WHERE topic_poster IN({$user_csv})");

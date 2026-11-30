@@ -170,7 +170,7 @@ if ($var = request()->get($title_match_key)) {
     if ($tmp_title_match = substr(urldecode(trim($var)), 0, $title_match_max_len)) {
         $title_match_val = $tmp_title_match;
         $title_match_sql = DB()->escape($tmp_title_match);
-        $url = url_arg($url, $title_match_key, urlencode($tmp_title_match));
+        $url = url_arg($url, $title_match_key, $tmp_title_match);
     }
 }
 
@@ -253,7 +253,7 @@ if ($log_rowset) {
                 }
                 // forum_name_new
                 if ($fid = &$row['log_forum_id_new']) {
-                    $forum_name_new = ($fname = &$f_data[$fid]['forum_name']) ? $fname : 'id:' . $row['log_forum_id'];
+                    $forum_name_new = ($fname = &$f_data[$fid]['forum_name']) ? $fname : 'id:' . $row['log_forum_id_new'];
                 }
 
                 break;
@@ -271,7 +271,7 @@ if ($log_rowset) {
             'ACTION_HREF_S' => url_arg($url, $type_key, $row['log_type_id']),
 
             'USER_ID' => $row['log_user_id'],
-            'USERNAME' => profile_url($row, true),
+            'USERNAME' => profile_url($row, false, true),
             'USER_HREF_S' => url_arg($url, $user_key, $row['log_user_id']),
             'USER_IP' => TorrentPier\Helpers\IPHelper::decode($row['log_user_ip']),
 
@@ -286,12 +286,12 @@ if ($log_rowset) {
             'FORUM_NAME_NEW' => htmlCHR($forum_name_new),
 
             'TOPIC_ID' => $row['log_topic_id'],
-            'TOPIC_HREF' => (!$topic_deleted) ? BB_ROOT . TOPIC_URL . $row['log_topic_id'] : '',
+            'TOPIC_HREF' => (!$topic_deleted) ? TOPIC_URL . $row['log_topic_id'] : '',
             'TOPIC_HREF_S' => url_arg($url, $topic_key, $row['log_topic_id']),
             'TOPIC_TITLE' => htmlCHR($topic_title),
 
             'TOPIC_ID_NEW' => $row['log_topic_id_new'],
-            'TOPIC_HREF_NEW' => BB_ROOT . TOPIC_URL . $row['log_topic_id_new'],
+            'TOPIC_HREF_NEW' => TOPIC_URL . $row['log_topic_id_new'],
             'TOPIC_HREF_NEW_S' => url_arg($url, $topic_key, $row['log_topic_id_new']),
             'TOPIC_TITLE_NEW' => htmlCHR($topic_title_new),
 

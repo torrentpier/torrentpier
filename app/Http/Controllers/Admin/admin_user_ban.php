@@ -14,7 +14,7 @@ if (!empty($setmodules)) {
     return;
 }
 
-$submit = request()->post->has('submit');
+$submit = request()->isPost() && request()->post->has('submit');
 
 if ($submit) {
     // Ban action
@@ -26,6 +26,9 @@ if ($submit) {
         $target_id = (int)$this_userdata['user_id'];
         if ($target_id === (int)user()->id) {
             bb_die(__('BAN_SELF_FORBIDDEN'), 403);
+        }
+        if (!IS_SUPER_ADMIN && isset(config()->get('auth.super_admins')[$target_id])) {
+            bb_die(__('ONLY_FOR_SUPER_ADMIN'), 403);
         }
 
         if (!getBanInfo($target_id)) {

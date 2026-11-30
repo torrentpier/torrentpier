@@ -20,19 +20,20 @@ if (!$result = DB()->sql_query($sql)) {
     bb_die('Could not query config information in admin_sitemap');
 } else {
     $new_params = [];
+    $submit = request()->isPost() && request()->post->has('submit');
 
     while ($row = DB()->sql_fetchrow($result)) {
         $config_name = $row['config_name'];
         $config_value = $row['config_value'];
         $default_config[$config_name] = $config_value;
-        $new[$config_name] = request()->post->get($config_name, $default_config[$config_name]);
+        $new[$config_name] = $submit ? request()->post->get($config_name, $default_config[$config_name]) : $default_config[$config_name];
 
-        if (request()->post->has('submit') && $row['config_value'] != $new[$config_name]) {
+        if ($submit && $row['config_value'] != $new[$config_name]) {
             $new_params[$config_name] = $new[$config_name];
         }
     }
 
-    if (request()->post->has('submit')) {
+    if ($submit) {
         if (!empty($new_params)) {
             bb_update_config($new_params);
         }
@@ -43,7 +44,7 @@ $s_mess = __('SITEMAP_CREATED') . ': <b>' . bb_date($new['sitemap_time'], config
 $message = files()->isFile(SITEMAP_DIR . '/sitemap.xml') ? $s_mess : __('SITEMAP_NOT_CREATED');
 
 template()->assign_vars([
-    'STATIC_SITEMAP' => $new['static_sitemap'],
+    'STATIC_SITEMAP' => htmlCHR((string)$new['static_sitemap']),
     'MESSAGE' => $message,
 ]);
 
