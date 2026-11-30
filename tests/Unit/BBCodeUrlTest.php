@@ -269,5 +269,29 @@ namespace {
             expect($http)->toContain('href="http://example.com"')
                 ->and($https)->toContain('href="https://example.com"');
         });
+
+        it('rejects bracket attribute injection in [url=...]', function () {
+            $result = parseBBCode('[url=http://example.com/[" onmouseover="alert(1)]]click[/url]');
+
+            expect($result)->not->toContain('<a ')
+                ->and($result)->not->toContain('onmouseover="alert(1)"');
+        });
+
+        it('rejects malformed URLs where parse_url returns false', function () {
+            $quoted = parseBBCode('[url="javascript://:0/%0aalert(1)"]click[/url]');
+            $unquoted = parseBBCode('[url=javascript://:0/%0aalert(1)]click[/url]');
+
+            expect($quoted)->not->toContain('<a ')
+                ->and($quoted)->not->toContain('href=')
+                ->and($unquoted)->not->toContain('<a ')
+                ->and($unquoted)->not->toContain('href=');
+        });
+
+        it('rejects URLs containing control characters', function () {
+            $result = parseBBCode("[url=\"http://example.com/foo\nbar\"]click[/url]");
+
+            expect($result)->not->toContain('<a ')
+                ->and($result)->not->toContain('href=');
+        });
     });
 }

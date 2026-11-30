@@ -93,8 +93,8 @@ class BBCode
         $bbcode_tpl['spoiler_close'] = '</div></div>';
 
         // Image
-        $bbcode_tpl['img'] = '<var class="postImg" title="$1">&#10;</var>';
-        $bbcode_tpl['img_aligned'] = '<var class="postImg postImgAligned img-\\1" title="\\2">&#10;</var>';
+        $bbcode_tpl['img'] = '<var class="postImg" title="%s">&#10;</var>';
+        $bbcode_tpl['img_aligned'] = '<var class="postImg postImgAligned img-%s" title="%s">&#10;</var>';
 
         // HR
         $bbcode_tpl['hr'] = '<span class="post-hr">-</span>';
@@ -144,7 +144,6 @@ class BBCode
     private function init_replacements(): void
     {
         $tpl = $this->tpl;
-        $img_exp = '(https?:)?//[^\s\?&;=\#\"<>]+?\.(jpg|jpeg|gif|png|bmp|webp|avif)([a-z0-9/?&%;][^\[\]]*)?';
         $email_exp = '[a-z0-9&\-_.]+?@[\w\-]+\.([\w\-\.]+\.)?[\w]+';
 
         $this->preg = [
@@ -161,8 +160,6 @@ class BBCode
             '#\[align=(left|right|center|justify)\]#isu' => '<span class="post-align" style="text-align: $1;">',
             '#\[font="([\w\- \']+)"\]#isu' => '<span style="font-family: $1;">',
             '#\[font=([\w\- \']+)\]#isu' => '<span style="font-family: $1;">',
-            "#\\[img\\]({$img_exp})\\[/img\\]#isu" => $tpl['img'],
-            "#\\[img=(left|right|center)\\]({$img_exp})\\[/img\\]\\s*#isu" => $tpl['img_aligned'],
             "#\\[email\\]({$email_exp})\\[/email\\]#isu" => '<a href="mailto:$1">$1</a>',
             '#\\[qpost=([0-9]*)\\]#isu' => '<u class="q-post">$1</u>',
             '#\[box=(?:\s*[\'"])?([\#0-9a-zA-Z]+)(?:[\'"]\s*)?\]#isu' => $tpl['box_open_color_single'],
@@ -230,7 +227,7 @@ class BBCode
         $text = preg_replace_callback('#(\s*)\[code\](.+?)\[/code\](\s*)#s', [&$this, 'code_callback'], $text);
 
         // Escape tags inside titles in [quote="tilte"]
-        $text = preg_replace_callback('#(\[(quote|spoiler|acronym)=")(.+?)("\])#', [&$this, 'escape_titles_callback'], $text);
+        $text = preg_replace_callback('#(\[(quote|spoiler|acronym)=")(.+?)("\])#isu', [&$this, 'escape_titles_callback'], $text);
 
         // [url]
         $url_exp = '[\w\#!$%&~/.\-;:=,?@\p{Cyrillic}()\[\]+]+?';
@@ -238,7 +235,7 @@ class BBCode
         // URL expression for [url=PARAM] attribute context:
         // Uses balanced bracket matching (\[[^\]]*\]) instead of allowing bare ]
         // to prevent ] inside URLs from being mistaken for the closing ] of [url=...]
-        $url_exp_attr = '(?:[\w\#!$%&~/.\-;:=,?@\p{Cyrillic}()+]|\[[^\]]*\])+';
+        $url_exp_attr = '(?:[\w\#!$%&~/.\-;:=,?@\p{Cyrillic}()+]|\[[^\]\s"\'<>]*\])+';
 
         // [url]content[/url] — URL as content (terminated by [/url], no bracket ambiguity)
         $text = preg_replace_callback("#\\[url\\]((?:https?://)?{$url_exp})\\[/url\\]#isu", [&$this, 'url_callback'], $text);
@@ -257,6 +254,9 @@ class BBCode
         $text = preg_replace("#(\\s*)(\\[/?({$block_tags})(.*?)\\])(\\s*)#", '$2', $text);
 
         // Tag replacements
+        $img_exp = '(https?:)?//[^\s\?&;=\#\"\'<>]+?\.(jpg|jpeg|gif|png|bmp|webp|avif)([a-z0-9/?&%;][^\[\]\s\"\'<>]*)?';
+        $text = preg_replace_callback("#\\[img\\]({$img_exp})\\[/img\\]#isu", [&$this, 'img_callback'], $text);
+        $text = preg_replace_callback("#\\[img=(left|right|center)\\]({$img_exp})\\[/img\\]\\s*#isu", [&$this, 'img_aligned_callback'], $text);
         $text = preg_replace($this->preg_search, $this->preg_repl, $text);
         $text = str_replace($this->str_search, $this->str_repl, $text);
 
@@ -286,9 +286,13 @@ class BBCode
         $url_name = isset($m[2]) ? trim($m[2]) : $url;
         $url_parse = parse_url($url);
 
+        if ($url_parse === false || preg_match('/[\x00-\x1F\x7F]/', $url)) {
+            return htmlspecialchars($url_name, ENT_QUOTES, 'UTF-8');
+        }
+
         // Reject dangerous URI schemes (javascript:, data:, vbscript:, etc.)
         if (isset($url_parse['scheme']) && !\in_array(strtolower($url_parse['scheme']), ['http', 'https'], true)) {
-            return htmlspecialchars($url_name, ENT_QUOTES);
+            return htmlspecialchars($url_name, ENT_QUOTES, 'UTF-8');
         }
 
         if (!isset($url_parse['scheme']) && isset($url_parse['path'])) {
@@ -300,15 +304,29 @@ class BBCode
         return $this->nofollow_url($url, $url_name);
     }
 
+    private function img_callback(array $m): string
+    {
+        $url = htmlspecialchars($m[1], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
+
+        return \sprintf($this->tpl['img'], $url);
+    }
+
+    private function img_aligned_callback(array $m): string
+    {
+        $align = strtolower($m[1]);
+        $url = htmlspecialchars($m[2], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
+
+        return \sprintf($this->tpl['img_aligned'], $align, $url);
+    }
+
     /**
      * Callback to escape titles in block elements
      */
     private function escape_titles_callback(array $m): string
     {
-        $title = substr($m[3], 0, 250);
+        $title = mb_substr($m[3], 0, 250, 'UTF-8');
         $title = str_replace(['[', ']', ':', ')', '"'], ['&#91;', '&#93;', '&#58;', '&#41;', '&#34;'], $title);
-        // reconvert because after extracting title there's a reverse convertion
-        $title = htmlspecialchars($title, ENT_QUOTES);
+        $title = htmlspecialchars($title, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
 
         return $m[1] . $title . $m[4];
     }
@@ -402,6 +420,8 @@ class BBCode
      */
     private function nofollow_url(string $href, string $name): string
     {
+        $href = str_replace(['"', "'", '<', '>'], ['&quot;', '&#039;', '&lt;', '&gt;'], $href);
+
         if (\in_array(parse_url($href, PHP_URL_HOST), config()->get('forum.nofollow.allowed_url')) || config()->get('forum.nofollow.disabled')) {
             $link = "<a href=\"{$href}\" class=\"postLink\">{$name}</a>";
         } else {
@@ -442,7 +462,7 @@ class BBCode
             return $postrow['post_html'];
         }
 
-        $message = $this->toHtml($postrow['post_text']);
+        $message = $this->toHtml((string)($postrow['post_text'] ?? ''));
 
         if (config()->get('forum.use_posts_cache')) {
             DB()->shutdown['post_html'][] = [
@@ -459,11 +479,14 @@ class BBCode
      */
     private function hidePasskey(string $str): string
     {
-        $passkeyKey = config()->get('tracker.passkey_key');
+        $passkeyKey = (string)config()->get('tracker.passkey_key');
+        if ($passkeyKey === '') {
+            return $str;
+        }
 
         return preg_replace(
-            "#\\?{$passkeyKey}=[a-zA-Z0-9]{" . BT_AUTH_KEY_LENGTH . '}#',
-            "?{$passkeyKey}=passkey",
+            '#([?&]|&amp;)' . preg_quote($passkeyKey, '#') . '=[a-zA-Z0-9]{' . BT_AUTH_KEY_LENGTH . '}#',
+            '$1' . $passkeyKey . '=passkey',
             $str,
         );
     }

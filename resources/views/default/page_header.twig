@@ -182,7 +182,7 @@ function go_to_page ()
 {
 	var page_num = (parseInt( $('#pg-page').val() ) > 1) ? $('#pg-page').val() : 1;
 	var pg_start = (page_num - 1) * {{ PG_PER_PAGE }};
-	var base_url = '{{ PG_BASE_URL }}';
+	var base_url = '{{ PG_BASE_URL|replace({'&amp;': '&'})|e('js') }}';
 	var separator = base_url.indexOf('?') === -1 ? '?' : '&';
 	window.location = base_url + separator + 'start=' + pg_start;
 	return false;
@@ -256,7 +256,7 @@ function go_to_page ()
 <table width="100%" cellpadding="0" cellspacing="0">
 <tr>
 	<td width="40%">
-		{{ __('USER_WELCOME') }}&nbsp;<b class="med">{{ THIS_USER }}</b>&nbsp;[ <a href="{{ U_LOGIN_LOGOUT }}" onclick="return confirm('{{ __('CONFIRM_LOGOUT')|e('js') }}');">{{ __('LOGOUT') }}</a> ]
+		{{ __('USER_WELCOME') }}&nbsp;<b class="med">{{ THIS_USER }}</b>&nbsp;[ <form action="{{ S_LOGIN_ACTION }}" method="post" style="display:inline" onsubmit="return confirm('{{ __('CONFIRM_LOGOUT')|e('js') }}');">{{ csrf_field() }}<input type="hidden" name="logout" value="1" /><button type="submit" style="background:none;border:0;padding:0;color:inherit;text-decoration:underline;cursor:pointer;font:inherit;">{{ __('LOGOUT') }}</button></form> ]
 	</td>
 	<td style="padding: 3px;">
 		<div>

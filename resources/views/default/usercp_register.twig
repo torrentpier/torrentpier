@@ -112,7 +112,7 @@
         {% if not ADM_EDIT %}
         <tr>
             <td class="prof-title">{{ __('AUTOLOGIN') }}:</td>
-            <td><a href="{{ U_RESET_AUTOLOGIN }}">{{ __('RESET_AUTOLOGIN') }}</a><br/><h6>{{ __('RESET_AUTOLOGIN_EXPL') }}</h6></td>
+            <td><button type="submit" form="reset-autologin-form" style="background:none;border:0;padding:0;color:inherit;text-decoration:underline;cursor:pointer;font:inherit;">{{ __('RESET_AUTOLOGIN') }}</button><br/><h6>{{ __('RESET_AUTOLOGIN_EXPL') }}</h6></td>
         </tr>
         {% endif %}
         <tr>
@@ -127,12 +127,12 @@
         {% if config('birthday_enabled') %}
         <tr>
             <td class="prof-title">{{ __('BIRTHDAY') }}:</td>
-            <td><input type="date" name="user_birthday" value="{{ USER_BIRTHDAY }}"/></td>
+            <td><input type="date" name="user_birthday" value="{{ USER_BIRTHDAY|e('html_attr') }}"/></td>
         </tr>
         {% endif %}
         <tr>
             <td class="prof-title">{{ __('TWITTER') }}:</td>
-            <td><input type="text" name="user_twitter" size="30" maxlength="15" value="{{ USER_TWITTER }}"/></td>
+            <td><input type="text" name="user_twitter" size="30" maxlength="15" value="{{ USER_TWITTER|e('html_attr') }}"/></td>
         </tr>
         <tr>
             <td class="prof-title">{{ __('WEBSITE') }}:</td>
@@ -154,7 +154,7 @@
                 </label>
                 <hr/>
                 <div id="country_select_hide">{{ COUNTRY_SELECT }}&nbsp;<span id="check_country">{{ COUNTRY_SELECTED }}</span></div>
-                <div style="display: none;" id="country_manual_select"><input type="text" name="user_from" size="50" maxlength="150" value="{{ USER_FROM }}"/></div>
+                <div style="display: none;" id="country_manual_select"><input type="text" name="user_from" size="50" maxlength="150" value="{{ USER_FROM|e('html_attr') }}"/></div>
             </td>
             <script type="text/javascript">
                 $(document).ready(function () {
@@ -430,6 +430,13 @@
         </tbody>
     </table>
 </form>
+{% if EDIT_PROFILE and not ADM_EDIT %}
+<form id="reset-autologin-form" action="{{ S_LOGIN_ACTION }}" method="post" style="display:none;">
+    {{ csrf_field() }}
+    <input type="hidden" name="logout" value="1" />
+    <input type="hidden" name="reset_autologin" value="1" />
+</form>
+{% endif %}
 
 <script type="text/javascript">
     $('body').on('click', '.password_show_checkbox', function () {

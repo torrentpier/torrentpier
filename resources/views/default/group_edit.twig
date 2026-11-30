@@ -42,7 +42,7 @@
             </p>
             <p>
                 <input type="button" value="{{ __('AJAX_PREVIEW') }}"
-                       onclick="ajax.exec({ action: 'posts', type: 'view_message', message: $('textarea#group_description').val()}); ajax.callback.posts=function(data) { $('tr#preview_description').show(); $('tr#preview_description').html(data.message_html); initPostBBCode('div.description')}">
+                       onclick="ajax.exec({ action: 'posts', type: 'view_message', message: $('textarea#group_description').val()}); ajax.callback.posts=function(data) { $('tr#preview_description').show(); $('tr#preview_description div.description').html(data.message_html); initPostBBCode('div.description')}">
                 <input type="button" value="{{ __('SAVE') }}"
                        onclick="manage_group('group_description',$('textarea#group_description').val())">
             </p>
@@ -62,7 +62,7 @@
             </p>
             <p>
                 <input type="button" value="{{ __('AJAX_PREVIEW') }}"
-                       onclick="ajax.exec({ action: 'posts', type: 'view_message', message: $('textarea#group_signature').val()}); ajax.callback.posts=function(data) { $('tr#preview_signature').show(); $('tr#preview_signature').html(data.message_html); initPostBBCode('div.signature')}">
+                       onclick="ajax.exec({ action: 'posts', type: 'view_message', message: $('textarea#group_signature').val()}); ajax.callback.posts=function(data) { $('tr#preview_signature').show(); $('tr#preview_signature div.signature').html(data.message_html); initPostBBCode('div.signature')}">
                 <input type="button" value="{{ __('SAVE') }}"
                        onclick="manage_group('group_signature',$('textarea#group_signature').val())">
             </p>

@@ -30,7 +30,7 @@ tr.hl-tr:hover td { background-color: #CFC !important; }
 			<a href="admin_cron.php?mode=add">{L_CRON_EDIT_HEAD_ADD}</a>
 		</td>
 		<td width="20%" class="vBottom tRight nowrap med">
-		<!-- IF TPL_CRON_LIST -->
+		<!-- IF not CRON_RUNNING -->
 			<table id="cron_<!-- IF CRON_ENABLED -->true<!-- ELSE -->false<!-- ENDIF -->" class="cron_<!-- IF CRON_ENABLED -->true<!-- ELSE -->false<!-- ENDIF -->">
 				<tr>
 					<td>{L_CRON_ENABLED}: <!-- IF CRON_ENABLED -->{L_YES}<!-- ELSE -->{L_NO}<!-- ENDIF --></td>

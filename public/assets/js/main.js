@@ -266,7 +266,7 @@ $(document).ready(function () {
   window._csrfRefreshAndRetry = function (settings) {
     if (!settings || settings._csrfRetried) return null;
     if (!_csrfRefreshPromise) {
-      _csrfRefreshPromise = $.ajax({ url: '/api/csrf', method: 'GET', dataType: 'json', global: false })
+      _csrfRefreshPromise = $.ajax({ url: (typeof ajax !== 'undefined' && ajax.baseUrl ? ajax.baseUrl : '') + '/api/csrf', method: 'GET', dataType: 'json', global: false })
         .always(function () { _csrfRefreshPromise = null; });
     }
     return _csrfRefreshPromise.then(function (resp) {
@@ -490,7 +490,7 @@ Ajax.prototype = {
     var $root = $('#' + rootElementId);
     var $editable = $('.editable', $root);
     $('.editable-inputs', $root).remove();
-    if (newValue) {
+    if (newValue !== undefined && newValue !== null) {
       $editable.text(newValue);
     }
     $editable.show();

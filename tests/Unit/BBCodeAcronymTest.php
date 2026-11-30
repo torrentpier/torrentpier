@@ -95,5 +95,65 @@ namespace {
 
             expect(array_keys($attrs))->toEqualCanonicalizing(['class', 'title']);
         });
+
+        it('rejects uppercase [ACRONYM], [QUOTE], and [SPOILER] attribute injection', function () {
+            $acronymAttrs = acronymAttributes(parseAcronym('[ACRONYM="x" onmouseover="alert(1)"]hover[/ACRONYM]'));
+            expect(array_keys($acronymAttrs))->toEqualCanonicalizing(['class', 'title'])
+                ->and($acronymAttrs)->not->toHaveKey('onmouseover');
+
+            $doc = new DOMDocument;
+            $quoteHtml = parseAcronym('[QUOTE="x" onmouseover="alert(1)"]body[/QUOTE]');
+            @$doc->loadHTML('<!doctype html><html><body>' . $quoteHtml . '</body></html>', LIBXML_NOERROR | LIBXML_NOWARNING);
+            $divs = $doc->getElementsByTagName('div');
+            $quoteDiv = $divs->item(1);
+            $quoteAttrs = [];
+            foreach ($quoteDiv->attributes as $a) {
+                $quoteAttrs[$a->nodeName] = $a->nodeValue;
+            }
+            expect(array_keys($quoteAttrs))->toEqualCanonicalizing(['class', 'head'])
+                ->and($quoteAttrs)->not->toHaveKey('onmouseover');
+
+            $doc2 = new DOMDocument;
+            $spoilerHtml = parseAcronym('[SPOILER="x" onmouseover="alert(1)"]body[/SPOILER]');
+            @$doc2->loadHTML('<!doctype html><html><body>' . $spoilerHtml . '</body></html>', LIBXML_NOERROR | LIBXML_NOWARNING);
+            $spoilerDiv = $doc2->getElementsByTagName('div')->item(1);
+            $spoilerAttrs = [];
+            foreach ($spoilerDiv->attributes as $a) {
+                $spoilerAttrs[$a->nodeName] = $a->nodeValue;
+            }
+            expect(array_keys($spoilerAttrs))->toEqualCanonicalizing(['class', 'title'])
+                ->and($spoilerAttrs)->not->toHaveKey('onmouseover');
+        });
+
+        it('rejects multiline title breakout across acronym, quote, and spoiler', function () {
+            $acronymAttrs = acronymAttributes(parseAcronym("[acronym=\"x\"\nonmouseover=\"alert(1)\"]hover[/acronym]"));
+            expect(array_keys($acronymAttrs))->toEqualCanonicalizing(['class', 'title'])
+                ->and($acronymAttrs)->not->toHaveKey('onmouseover');
+
+            $doc = new DOMDocument;
+            $spoilerHtml = parseAcronym("[spoiler=\"line1\n\" onmouseover=\"alert(1)\"]body[/spoiler]");
+            @$doc->loadHTML('<!doctype html><html><body>' . $spoilerHtml . '</body></html>', LIBXML_NOERROR | LIBXML_NOWARNING);
+            $spoilerDiv = $doc->getElementsByTagName('div')->item(1);
+            $spoilerAttrs = [];
+            foreach ($spoilerDiv->attributes as $a) {
+                $spoilerAttrs[$a->nodeName] = $a->nodeValue;
+            }
+            expect(array_keys($spoilerAttrs))->toEqualCanonicalizing(['class', 'title'])
+                ->and($spoilerAttrs)->not->toHaveKey('onmouseover');
+        });
+
+        it('does not double-encode &, :, and quotes in rendered title', function () {
+            $attrs = acronymAttributes(parseAcronym('[acronym="A & B: "test""]x[/acronym]'));
+            expect($attrs['title'])->toBe('A & B: "test"');
+
+            $preEscaped = acronymAttributes(parseAcronym('[acronym="A &amp; B: "test""]x[/acronym]'));
+            expect($preEscaped['title'])->toBe('A & B: "test"');
+
+            $utf8Title = str_repeat('Ж', 260);
+            $utf8Rendered = parseAcronym('[acronym="' . $utf8Title . '"]x[/acronym]');
+            expect(preg_match('/title="([^"]+)"/', $utf8Rendered, $m))->toBe(1)
+                ->and(mb_check_encoding($m[1], 'UTF-8'))->toBeTrue()
+                ->and(mb_strlen($m[1], 'UTF-8'))->toBe(250);
+        });
     });
 }

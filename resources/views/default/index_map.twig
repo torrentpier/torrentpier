@@ -19,12 +19,20 @@ function qs_highlight_found ()
 {
 	this.style.display = '';
 	var a = $('a:first', this);
+	var text = a.text();
 	var q = $('#q-search').val().toLowerCase();
-	if (q != '' && a.text().toLowerCase().indexOf(q) != -1) {
-		a.html(a.text().replace(q, '<b style="color:#1515ff">' + q + '</b>'));
+	var idx = q !== '' ? text.toLowerCase().indexOf(q) : -1;
+	if (idx !== -1) {
+		var b = document.createElement('b');
+		b.style.color = '#1515ff';
+		b.appendChild(document.createTextNode(text.slice(idx, idx + q.length)));
+		a.empty()
+			.append(document.createTextNode(text.slice(0, idx)))
+			.append(b)
+			.append(document.createTextNode(text.slice(idx + q.length)));
 	}
 	else {
-		a.html(a.text());
+		a.text(text);
 	}
 }
 function open_feed (f_id)
