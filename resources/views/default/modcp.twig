@@ -14,9 +14,9 @@
 </tr>
 <tr>
 	<td class="row1 pad_6">
-		<p class="floatL"><b>{{ IP }}</b></p>
+		<p class="floatL"><b>{{ IP|e }}</b></p>
 		{% if U_LOOKUP_IP %}
-		<p class="floatR">[ <a href="{{ U_LOOKUP_IP }}">{{ __('LOOKUP_IP') }}</a> ]&nbsp;</p>
+		<p class="floatR">[ <a href="{{ U_LOOKUP_IP|replace({'&amp;': '&'})|e('html_attr') }}">{{ __('LOOKUP_IP') }}</a> ]&nbsp;</p>
 		{% endif %}
 	</td>
 </tr>
@@ -38,10 +38,10 @@
 {% for item in IPROW %}
 <tr>
 	<td class="{{ item.ROW_CLASS }} pad_4 nowrap">
-		<p class="floatL" style="_width: 160px; min-width: 160px;">{{ item.IP }}</p>
+		<p class="floatL" style="_width: 160px; min-width: 160px;">{{ item.IP|e }}</p>
 		<p class="floatL">[ {{ __('POSTS') }}: {{ item.POSTS }} ]</p>
 		{% if item.U_LOOKUP_IP %}
-		<p class="floatR">[ <a href="{{ item.U_LOOKUP_IP }}">{{ __('LOOKUP_IP') }}</a> ]&nbsp;</p>
+		<p class="floatR">[ <a href="{{ item.U_LOOKUP_IP|replace({'&amp;': '&'})|e('html_attr') }}">{{ __('LOOKUP_IP') }}</a> ]&nbsp;</p>
 		{% endif %}
 	</td>
 </tr>

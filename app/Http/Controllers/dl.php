@@ -49,7 +49,17 @@ if (!$is_auth['auth_download']) {
     bb_die(__('SORRY_AUTH_VIEW_ATTACH'), 403);
 }
 
-// TorrServer M3U support
+if (!IS_AM && $t_data['tor_status']) {
+    if (isset(config()->get('tracker.tor_frozen')[$t_data['tor_status']]) && !(isset(config()->get('tracker.tor_frozen_author_download')[$t_data['tor_status']]) && TorrentPier\Topic\Guard::isAuthor($t_data['poster_id']))) {
+        bb_die(__('TOR_STATUS_FORBIDDEN') . __('TOR_STATUS_NAME.' . $t_data['tor_status']), 403);
+    }
+}
+
+$dlCounter = new TorrentPier\Torrent\DownloadCounter;
+if (!$dlCounter->recordDownload($topic_id, userdata('user_id'), IS_PREMIUM)) {
+    bb_die(__('DOWNLOAD_LIMIT_EXCEEDED'), 429);
+}
+
 if ($m3u) {
     $torrServer = new TorrentPier\TorrServerAPI;
     if (!$m3uFile = $torrServer->getM3UPath($topic_id)) {
@@ -60,19 +70,6 @@ if ($m3u) {
     $response->headers->set('Content-Type', 'audio/x-mpegurl');
     $response->send();
     exit;
-}
-
-// Check tor status for frozen downloads
-if (!IS_AM && $t_data['tor_status']) {
-    if (isset(config()->get('tracker.tor_frozen')[$t_data['tor_status']]) && !(isset(config()->get('tracker.tor_frozen_author_download')[$t_data['tor_status']]) && TorrentPier\Topic\Guard::isAuthor($t_data['poster_id']))) {
-        bb_die(__('TOR_STATUS_FORBIDDEN') . __('TOR_STATUS_NAME.' . $t_data['tor_status']), 403);
-    }
-}
-
-// Check download limit
-$dlCounter = new TorrentPier\Torrent\DownloadCounter;
-if (!$dlCounter->recordDownload($topic_id, userdata('user_id'), IS_PREMIUM)) {
-    bb_die(__('DOWNLOAD_LIMIT_EXCEEDED'), 429);
 }
 
 // For torrents - add a passkey and send

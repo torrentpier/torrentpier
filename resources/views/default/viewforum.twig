@@ -246,7 +246,7 @@ ajax.callback.view_post = function(data) {
 {% else %}
 <script type="text/javascript">
 $(function(){
-	$('#show_mod_options a').attr('href', '{{ MOD_REDIRECT_URL }}');
+	$('#show_mod_options a').attr('href', '{{ MOD_REDIRECT_URL|e('js') }}');
 });
 </script>
 {% endif %}
@@ -374,7 +374,7 @@ td.topic_id { cursor: pointer; }
 		<td class="med" style="padding: 0 4px 2px 4px;color:#CDCDCD">|</td>
 		<td class="small nowrap" style="padding: 0;">{{ __('TOPICS_PER_PAGE') }}:</td>
 		<td class="small nowrap" style="padding: 0 0 0 3px;">
-			<form id="tpp" action="{{ PAGE_URL_TPP }}" method="post">{{ csrf_field() }}{{ SELECT_TPP|raw }}</form>
+			<form id="tpp-form" action="{{ PAGE_URL_TPP }}" method="post">{{ csrf_field() }}{{ SELECT_TPP|raw }}</form>
 		</td>
 		{% if TORRENTS %}
 		<td class="small nowrap" style="padding: 0 0 0 6px;">{{ __('STATUS') }}:</td>
@@ -383,7 +383,9 @@ td.topic_id { cursor: pointer; }
 		<td class="small nowrap" style="padding: 0 0 0 3px;">&nbsp;<input id="tst-submit-btn" type="button" class="bold" value="&raquo;" style="width: 30px;" onclick="mod_goto(); return false;" /></td>
 		<script type="text/javascript">
 		function mod_goto(){
-			window.location = '{{ MOD_URL }}' +'&tpp='+ $('#tpp').val() {% if TORRENTS %}+'&tst='+ $('#tst').val(){% endif %} +'&mod=1';
+			var mod_url = '{{ MOD_URL|e('js') }}';
+			var sep = mod_url.indexOf('?') === -1 ? '?' : '&';
+			window.location = mod_url + sep + 'tpp=' + encodeURIComponent($('#tpp').val()) {% if TORRENTS %}+ '&tst=' + encodeURIComponent($('#tst').val()){% endif %} + '&mod=1';
 		}
 		$(function(){
 			$('#tst').bind('change', function(){ $('#tst-submit-btn').attr({disabled: 1}); mod_goto(); });

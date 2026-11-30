@@ -4,6 +4,8 @@ use TorrentPier\Spam\Checker\ContentChecker;
 use TorrentPier\Spam\Decision;
 use TorrentPier\Spam\Provider\ContentProviderInterface;
 use TorrentPier\Spam\ProviderResult;
+use TorrentPier\Spam\SpamLogger;
+use TorrentPier\Spam\SpamResult;
 
 // config() should already be mocked from Pest.php or UserCheckerTest;
 // if not, mock it here for SpamLogger suppression
@@ -146,6 +148,32 @@ describe('ContentChecker', function () {
 
             expect($result->isDenied())->toBeTrue()
                 ->and($result->getProviderResults())->toHaveCount(2);
+        });
+    });
+
+    describe('Logging User ID Sanitization', function () {
+        it('passes null instead of negative guest userId to SpamLogger', function () {
+            $provider = Mockery::mock(ContentProviderInterface::class);
+            $provider->shouldReceive('isEnabled')->andReturn(true);
+            $provider->shouldReceive('checkContent')
+                ->with(-1, 'spam content', ['ip' => '1.2.3.4'])
+                ->once()
+                ->andReturn(new ProviderResult('denier', Decision::Denied, 'spam', 100.0, 1.0));
+
+            $logger = Mockery::mock(SpamLogger::class);
+            $logger->shouldReceive('log')
+                ->with('content', '1.2.3.4', '', '', Mockery::type(SpamResult::class), null)
+                ->once()
+                ->andReturn(null);
+
+            $checker = new ContentChecker([$provider]);
+            $loggerProperty = (new ReflectionClass($checker))->getProperty('logger');
+            $loggerProperty->setValue($checker, $logger);
+
+            $result = $checker->check(-1, 'spam content', ['ip' => '1.2.3.4']);
+
+            expect($result->isDenied())->toBeTrue()
+                ->and($result->getLogId())->toBeNull();
         });
     });
 

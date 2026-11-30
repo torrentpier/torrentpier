@@ -65,7 +65,7 @@ class ConsoleKernel
     /**
      * Perform any final actions after the command has been executed
      */
-    public function terminate(InputInterface $input, int $exitCode): void
+    public function terminate(?InputInterface $input, int $exitCode): void
     {
         // Cleanup after command execution (logging, etc.)
     }

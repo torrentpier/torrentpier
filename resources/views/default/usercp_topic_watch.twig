@@ -108,7 +108,7 @@
             <span style="display: none;">{{ item.TOPIC_ICON }}</span>
             <img class="topic_icon" src="{{ item.TOPIC_ICON }}">
         </td>
-        <td><a href="{{ item.U_FORUM }}" class="genmed">{{ item.FORUM_TITLE }}</a></td>
+        <td><a href="{{ item.U_FORUM }}" class="genmed">{{ item.FORUM_TITLE|e }}</a></td>
         <td class="tLeft nowrap">
             {% if item.POLL %}<span class="topicPoll">{{ __('TOPIC_POLL') }}</span>{% endif %}
             <a class="topictitle" title="{{ item.FULL_TOPIC_TITLE }}" href="{{ item.U_TOPIC }}">{{ item.TOPIC_TITLE }}</a>

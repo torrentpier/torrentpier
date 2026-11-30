@@ -20,6 +20,9 @@ function injectMockClient(object $provider, MockHandler $mockHandler): void
 
     // The httpClient property is on AbstractProvider
     $parentReflection = $reflection->getParentClass();
+    while ($parentReflection && !$parentReflection->hasProperty('httpClient')) {
+        $parentReflection = $parentReflection->getParentClass();
+    }
     $property = $parentReflection->getProperty('httpClient');
     $property->setAccessible(true);
     $property->setValue($provider, $client);
@@ -202,6 +205,63 @@ describe('StopForumSpamProvider', function () {
             // safeExecute catches exceptions and returns Allowed
             expect($result->decision)->toBe(Decision::Allowed)
                 ->and($result->reason)->toContain('Provider error');
+        });
+
+        it('returns uncached Allowed on HTTP 429 response', function () {
+            $mockHandler = new MockHandler([
+                new Response(429, [], 'Too Many Requests'),
+            ]);
+
+            $provider = new class (['enabled' => true, 'cache_ttl' => 3600]) extends StopForumSpamProvider {
+                public array $cache = [];
+
+                protected function getCached(string $key): mixed
+                {
+                    return $this->cache[$key] ?? null;
+                }
+
+                protected function setCache(string $key, mixed $value, ?int $ttl = null): void
+                {
+                    $this->cache[$key] = $value;
+                }
+            };
+            injectMockClient($provider, $mockHandler);
+
+            $result = $provider->checkUser('user', 'test@test.com', '1.2.3.4');
+
+            expect($result->decision)->toBe(Decision::Allowed)
+                ->and($result->reason)->toContain('HTTP 429')
+                ->and($provider->cache)->toBeEmpty();
+        });
+
+        it('returns uncached Allowed when API returns success 0', function () {
+            $mockHandler = new MockHandler([
+                new Response(200, [], json_encode([
+                    'success' => 0,
+                    'error' => 'rate limit exceeded',
+                ])),
+            ]);
+
+            $provider = new class (['enabled' => true, 'cache_ttl' => 3600]) extends StopForumSpamProvider {
+                public array $cache = [];
+
+                protected function getCached(string $key): mixed
+                {
+                    return $this->cache[$key] ?? null;
+                }
+
+                protected function setCache(string $key, mixed $value, ?int $ttl = null): void
+                {
+                    $this->cache[$key] = $value;
+                }
+            };
+            injectMockClient($provider, $mockHandler);
+
+            $result = $provider->checkUser('user', 'test@test.com', '1.2.3.4');
+
+            expect($result->decision)->toBe(Decision::Allowed)
+                ->and($result->reason)->toContain('API error')
+                ->and($provider->cache)->toBeEmpty();
         });
     });
 

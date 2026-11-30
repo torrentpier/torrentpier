@@ -85,9 +85,8 @@ final class Csrf
 
     private static function cacheKey(): ?string
     {
-        // Logged-in: stable cookie sid survives session_create() rotations.
         $sid = (string)(user()->sessiondata['sid'] ?? '');
-        if ($sid !== '') {
+        if ($sid !== '' && (!\defined('IS_GUEST') || !IS_GUEST)) {
             return self::CACHE_PREFIX . $sid;
         }
 

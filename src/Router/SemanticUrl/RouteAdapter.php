@@ -16,7 +16,6 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Throwable;
 use TorrentPier\Router\LegacyAdapter;
-use TorrentPier\Router\RedirectLogger;
 use TorrentPier\Router\ResponseTrait;
 
 /**
@@ -55,17 +54,9 @@ class RouteAdapter
         // Parse slug and ID from the URL segment
         $parsed = UrlBuilder::parseParams($params);
 
-        // If no slug.id format, try bare ID
         if ($parsed === null) {
             if (ctype_digit($params) && (int)$params > 0) {
-                $id = (int)$params;
-                // Try to redirect to canonical URL if the entity exists
-                $title = EntityConfig::fetchTitle($this->type, $id);
-                if ($title !== null) {
-                    return $this->redirectToCanonical($id, $title, $request);
-                }
-                // Entity doesn't exist - let controller show proper error
-                $parsed = ['slug' => '', 'id' => $id];
+                $parsed = ['slug' => '', 'id' => (int)$params];
             } else {
                 return $this->notFoundResponse('Invalid URL format');
             }
@@ -122,27 +113,5 @@ class RouteAdapter
     private function getAction(): ?string
     {
         return $this->options['action'] ?? null;
-    }
-
-    /**
-     * Redirect to canonical URL with slug
-     * e.g., /threads/5/ → /threads/some-title.5/
-     */
-    private function redirectToCanonical(int $id, string $title, ServerRequestInterface $request): ResponseInterface
-    {
-        // Preserve original query parameters so links like /threads/123/?spmode=full keep their state after 301
-        $params = [];
-        $queryString = $request->getUri()->getQuery();
-        if ($queryString !== '') {
-            parse_str($queryString, $params);
-        }
-
-        $canonicalUrl = EntityConfig::buildUrl($this->type, $id, $title, $params);
-        $targetUrl = make_url($canonicalUrl);
-
-        $requestUri = (string)$request->getUri();
-        RedirectLogger::canonical($requestUri, $targetUrl, "RouteAdapter::{$this->type}");
-
-        return $this->permanentRedirect($targetUrl);
     }
 }

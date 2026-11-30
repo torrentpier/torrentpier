@@ -15,7 +15,7 @@ use TorrentPier\Data\Timezones;
 set_die_append_msg();
 
 if (IS_ADMIN) {
-    config()->set('reg_email_activation', false);
+    config()->set('auth.registration.email_activation', false);
 
     $new_user = request()->getInt('admin');
     if ($new_user) {
@@ -187,10 +187,15 @@ foreach ($profile_fields as $field => $can_edit) {
          *  Активация (edit)
          */
         case 'user_active':
-            $active = request()->post->has('user_active') ? request()->post->getInt('user_active') : $pr_data['user_active'];
+            $active = request()->post->has('user_active') ? (int)(bool)request()->post->getInt('user_active') : $pr_data['user_active'];
             if ($submit && $adm_edit) {
                 $pr_data['user_active'] = $active;
                 $db_data['user_active'] = $active;
+                if (!$active) {
+                    $db_data['user_actkey'] = '';
+                    $db_data['user_actkey_time'] = 0;
+                    $db_data['autologin_id'] = '';
+                }
             }
             break;
 
@@ -201,11 +206,10 @@ foreach ($profile_fields as $field => $can_edit) {
             $username = request()->post->has('username') ? clean_username(request()->post->get('username')) : $pr_data['username'];
 
             if ($submit && $can_edit) {
-                $err = TorrentPier\Validate::username($username);
-                if (!$errors && $err && $mode == 'register') {
-                    $errors[] = $err;
-                }
                 if ($username != $pr_data['username'] || $mode == 'register') {
+                    if (!$errors && ($err = TorrentPier\Validate::username($username))) {
+                        $errors[] = $err;
+                    }
                     $pr_data['username'] = $username;
                     $db_data['username'] = $username;
                 }
@@ -250,6 +254,9 @@ foreach ($profile_fields as $field => $can_edit) {
                     }
 
                     $db_data['user_password'] = user()->password_hash($new_pass);
+                    if ($mode == 'editprofile') {
+                        $db_data['autologin_id'] = '';
+                    }
                 }
 
                 if ($mode == 'register') {
@@ -288,7 +295,7 @@ foreach ($profile_fields as $field => $can_edit) {
                     if (!$errors && $err = TorrentPier\Validate::email($email)) {
                         $errors[] = $err;
                     }
-                    if (config()->get('auth.registration.email_activation')) {
+                    if (config()->get('auth.registration.email_activation') && !$adm_edit && !IS_ADMIN) {
                         $pr_data['user_active'] = 0;
                         $db_data['user_active'] = 0;
                     }
@@ -304,9 +311,11 @@ foreach ($profile_fields as $field => $can_edit) {
              */
         case 'user_lang':
             $user_lang = request()->post->has('user_lang') ? (string)request()->post->get('user_lang') : $pr_data['user_lang'];
-            if ($submit && ($user_lang != $pr_data['user_lang'] || $mode == 'register')) {
-                $pr_data['user_lang'] = $user_lang;
-                $db_data['user_lang'] = $user_lang;
+            if ($submit && $can_edit && ($user_lang != $pr_data['user_lang'] || $mode == 'register')) {
+                if (array_key_exists($user_lang, (array)config()->get('localization.languages'))) {
+                    $pr_data['user_lang'] = $user_lang;
+                    $db_data['user_lang'] = $user_lang;
+                }
             }
             break;
 
@@ -315,7 +324,7 @@ foreach ($profile_fields as $field => $can_edit) {
              */
         case 'user_timezone':
             $user_timezone = request()->post->has('user_timezone') ? (float)request()->post->get('user_timezone') : (float)$pr_data['user_timezone'];
-            if ($submit && ($user_timezone != $pr_data['user_timezone'] || $mode == 'register')) {
+            if ($submit && $can_edit && ($user_timezone != $pr_data['user_timezone'] || $mode == 'register')) {
                 if (Timezones::exists(str_replace(',', '.', $user_timezone))) {
                     $pr_data['user_timezone'] = $user_timezone;
                     $db_data['user_timezone'] = $user_timezone;
@@ -328,9 +337,11 @@ foreach ($profile_fields as $field => $can_edit) {
              */
         case 'user_gender':
             $user_gender = request()->post->has('user_gender') ? request()->post->getInt('user_gender') : $pr_data['user_gender'];
-            if ($submit && $user_gender != $pr_data['user_gender']) {
-                $pr_data['user_gender'] = $user_gender;
-                $db_data['user_gender'] = $user_gender;
+            if ($submit && $can_edit && $user_gender != $pr_data['user_gender']) {
+                if (array_key_exists($user_gender, __('GENDER_SELECT'))) {
+                    $pr_data['user_gender'] = $user_gender;
+                    $db_data['user_gender'] = $user_gender;
+                }
             }
             $tp_data['USER_GENDER'] = build_select('user_gender', array_flip(__('GENDER_SELECT')), $pr_data['user_gender']);
             break;
@@ -339,24 +350,28 @@ foreach ($profile_fields as $field => $can_edit) {
              *  Возраст (edit)
              */
         case 'user_birthday':
-            $user_birthday = request()->post->has('user_birthday') ? (string)request()->post->get('user_birthday') : $pr_data['user_birthday'];
+            $user_birthday = request()->post->has('user_birthday') ? trim((string)request()->post->get('user_birthday')) : $pr_data['user_birthday'];
 
-            if ($submit && $user_birthday !== $pr_data['user_birthday']) {
-                $birthday_date = date_parse($user_birthday);
-
-                if (!empty($birthday_date['year'])) {
-                    if (strtotime($user_birthday) >= TIMENOW) {
+            if ($submit && $can_edit && $user_birthday !== $pr_data['user_birthday']) {
+                if ($user_birthday === '' || $user_birthday === '1900-01-01') {
+                    $pr_data['user_birthday'] = $db_data['user_birthday'] = '1900-01-01';
+                } else {
+                    $dt = DateTimeImmutable::createFromFormat('!Y-m-d', $user_birthday);
+                    $dtErrors = DateTimeImmutable::getLastErrors();
+                    if (!$dt || ($dtErrors !== false && ($dtErrors['warning_count'] > 0 || $dtErrors['error_count'] > 0)) || $dt->format('Y-m-d') !== $user_birthday) {
                         $errors[] = __('WRONG_BIRTHDAY_FORMAT');
-                    } elseif (bb_date(TIMENOW, 'Y', false) - $birthday_date['year'] > config()->get('birthday_max_age')) {
+                    } elseif ($dt->getTimestamp() >= TIMENOW) {
+                        $errors[] = __('WRONG_BIRTHDAY_FORMAT');
+                    } elseif ((int)bb_date(TIMENOW, 'Y', false) - (int)$dt->format('Y') > config()->get('birthday_max_age')) {
                         $errors[] = sprintf(__('BIRTHDAY_TO_HIGH'), config()->get('birthday_max_age'));
-                    } elseif (bb_date(TIMENOW, 'Y', false) - $birthday_date['year'] < config()->get('birthday_min_age')) {
+                    } elseif ((int)bb_date(TIMENOW, 'Y', false) - (int)$dt->format('Y') < config()->get('birthday_min_age')) {
                         $errors[] = sprintf(__('BIRTHDAY_TO_LOW'), config()->get('birthday_min_age'));
+                    } else {
+                        $pr_data['user_birthday'] = $db_data['user_birthday'] = $dt->format('Y-m-d');
                     }
                 }
-
-                $pr_data['user_birthday'] = $db_data['user_birthday'] = !empty($user_birthday) ? $user_birthday : null;
             }
-            $tp_data['USER_BIRTHDAY'] = $pr_data['user_birthday'];
+            $tp_data['USER_BIRTHDAY'] = (string)($pr_data['user_birthday'] ?? '');
             break;
 
             /**
@@ -401,6 +416,7 @@ foreach ($profile_fields as $field => $can_edit) {
         case 'avatar_ext_id':
             if ($submit && !bf($pr_data['user_opt'], 'user_opt', 'dis_avatar')) {
                 $avatarFile = request()->getFileAsArray('avatar');
+                $isMonsterAvatar = false;
 
                 // Integration with MonsterID
                 if (empty($avatarFile['name']) && !request()->post->has('delete_avatar') && request()->post->has('use_monster_avatar')) {
@@ -411,6 +427,7 @@ foreach ($profile_fields as $field => $can_edit) {
 
                     // Create avatar file array for MonsterID
                     if (files()->isFile($tempAvatarPath)) {
+                        $isMonsterAvatar = true;
                         $avatarFile = [
                             'name' => "MonsterID_{$pr_data['user_id']}.png",
                             'type' => mime_content_type($tempAvatarPath),
@@ -428,7 +445,7 @@ foreach ($profile_fields as $field => $can_edit) {
                 } elseif (!empty($avatarFile['name']) && config()->get('avatars.user.up_allowed')) {
                     $upload = new TorrentPier\Legacy\Common\Upload;
 
-                    if ($upload->init(config()->get('avatars.user'), $avatarFile, !request()->post->has('use_monster_avatar')) && $upload->store('avatar', $pr_data)) {
+                    if ($upload->init(config()->get('avatars.user'), $avatarFile, !$isMonsterAvatar) && $upload->store('avatar', $pr_data)) {
                         $pr_data['avatar_ext_id'] = $upload->file_ext_id;
                         $db_data['avatar_ext_id'] = (int)$upload->file_ext_id;
                     } else {
@@ -462,7 +479,8 @@ foreach ($profile_fields as $field => $can_edit) {
              */
         case 'user_from':
             $from = request()->post->has('user_from') ? (string)request()->post->get('user_from') : $pr_data['user_from'];
-            if ($submit && $from != $pr_data['user_from']) {
+            $from = htmlCHR($from);
+            if ($submit && $can_edit && $from != $pr_data['user_from']) {
                 $pr_data['user_from'] = $from;
                 $db_data['user_from'] = (string)$from;
             }
@@ -617,7 +635,7 @@ if ($submit && !$errors) {
             set_pr_die_append_msg($new_user_id);
             $message = __('ACCOUNT_ADDED');
         } else {
-            if (config()->get('auth.registration.email_activation')) {
+            if (!$db_data['user_active']) {
                 $message = __('ACCOUNT_INACTIVE');
                 $email_subject = sprintf(__('EMAILER_SUBJECT')['USER_WELCOME_INACTIVE'], config()->get('sitename'));
                 $email_template = 'user_welcome_inactive';
@@ -652,7 +670,7 @@ if ($submit && !$errors) {
 
         // if anything has been changed
         if ($db_data) {
-            if (!$pr_data['user_active']) {
+            if (!$pr_data['user_active'] && !$adm_edit && !IS_ADMIN) {
                 $user_actkey = Str::random(ACTKEY_LENGTH);
                 $pr_data['user_actkey'] = $user_actkey;
                 $db_data['user_actkey'] = $user_actkey;
@@ -694,7 +712,11 @@ if ($submit && !$errors) {
                 }
             }
 
-            TorrentPier\Sessions::cache_rm_user_sessions($pr_data['user_id']);
+            if (isset($db_data['user_password']) || ($adm_edit && isset($db_data['user_active']) && !$db_data['user_active'])) {
+                TorrentPier\Sessions::delete_user_sessions($pr_data['user_id']);
+            } else {
+                TorrentPier\Sessions::cache_rm_user_sessions($pr_data['user_id']);
+            }
 
             if ($adm_edit) {
                 bb_die(__('PROFILE_USER') . ' <b>' . profile_url($pr_data) . '</b> ' . __('GOOD_UPDATE'));
@@ -737,7 +759,7 @@ template()->assign_vars([
     'SIG_DISALLOWED' => bf($pr_data['user_opt'], 'user_opt', 'dis_sig'),
 
     'PR_USER_ID' => $pr_data['user_id'],
-    'U_RESET_AUTOLOGIN' => LOGIN_URL . '?logout=1&amp;reset_autologin=1&amp;sid=' . userdata('session_id'),
+    'U_RESET_AUTOLOGIN' => LOGIN_URL,
 
     'SHOW_ANONYMOUS_SETTING' => (bool)config()->get('forum.allow_anonymous_posting'),
 

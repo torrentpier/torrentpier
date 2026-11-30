@@ -120,8 +120,8 @@ $this->store('viewtopic_forum_select', $data);
 //
 // latest_news
 //
-if (config()->get('show_latest_news') && $news_forum_ids = config()->get('latest_news_forum_id')) {
-    $news_count = max(config()->get('latest_news_count'), 1);
+if (config()->get('show_latest_news') && ($news_forum_ids = get_id_csv(array_filter(get_id_ary((string)config()->get('latest_news_forum_id')))))) {
+    $news_count = max((int)config()->get('latest_news_count'), 1);
 
     $data = DB()->fetch_rowset('
 		SELECT topic_id, topic_time, topic_title, forum_id
@@ -138,8 +138,8 @@ if (config()->get('show_latest_news') && $news_forum_ids = config()->get('latest
 //
 // Network_news
 //
-if (config()->get('show_network_news') && $net_forum_ids = config()->get('network_news_forum_id')) {
-    $net_count = max(config()->get('network_news_count'), 1);
+if (config()->get('show_network_news') && ($net_forum_ids = get_id_csv(array_filter(get_id_ary((string)config()->get('network_news_forum_id')))))) {
+    $net_count = max((int)config()->get('network_news_count'), 1);
 
     $data = DB()->fetch_rowset('
 		SELECT topic_id, topic_time, topic_title, forum_id

@@ -93,7 +93,10 @@ $group_id = request()->getInt(POST_GROUPS_URL, 0);
 $user_id = request()->getInt(POST_USERS_URL, 0);
 $cat_id = request()->getInt(POST_CAT_URL, 0);
 $mode = request()->getString('mode');
-$submit = request()->has('submit');
+if (!in_array($mode, ['user', 'group'], true)) {
+    $mode = 'user';
+}
+$submit = request()->isPost() && request()->post->has('submit');
 
 $group_data = [];
 
@@ -113,11 +116,16 @@ $forum_auth_fields = [
 ];
 
 if ($submit && $mode == 'user') {
+    $user_id = request()->post->getInt(POST_USERS_URL, 0);
+    $cat_id = request()->post->getInt(POST_CAT_URL, 0);
     $this_user_level = null;
 
     // Collect relevant data for this user
     if (!$row = get_userdata($user_id)) {
         bb_die(__('NO_SUCH_USER'), 404);
+    }
+    if (!IS_SUPER_ADMIN && isset(config()->get('auth.super_admins')[$user_id])) {
+        bb_die(__('ONLY_FOR_SUPER_ADMIN'), 403);
     }
     $this_user_level = $row['user_level'];
 
@@ -171,7 +179,8 @@ if ($submit && $mode == 'user') {
     //
     $auth = [];
 
-    $post_auth = request()->getArray('auth', []);
+    $postData = request()->post->all();
+    $post_auth = isset($postData['auth']) && is_array($postData['auth']) ? $postData['auth'] : [];
     if (!empty($post_auth)) {
         array_deep($post_auth, 'intval');
 
@@ -192,7 +201,10 @@ if ($submit && $mode == 'user') {
 // Submit new GROUP permissions
 //
 elseif ($submit && $mode == 'group') {
-    $post_auth = request()->getArray('auth', []);
+    $group_id = request()->post->getInt(POST_GROUPS_URL, 0);
+    $cat_id = request()->post->getInt(POST_CAT_URL, 0);
+    $postData = request()->post->all();
+    $post_auth = isset($postData['auth']) && is_array($postData['auth']) ? $postData['auth'] : [];
     if (empty($post_auth)) {
         // Skip if no auth data submitted
     } else {
@@ -439,7 +451,7 @@ template()->assign_vars([
     'YES_SIGN' => $yes_sign,
     'NO_SIGN' => $no_sign,
     'S_AUTH_ACTION' => 'admin_ug_auth.php',
-    'SELECTED_CAT' => request()->get(POST_CAT_URL, ''),
+    'SELECTED_CAT' => htmlCHR((string)request()->get(POST_CAT_URL, '')),
     'U_ALL_FORUMS' => !empty($base_url) ? "{$base_url}&amp;" . POST_CAT_URL . '=all' : '',
 ]);
 

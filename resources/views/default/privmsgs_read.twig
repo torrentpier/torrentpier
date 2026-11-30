@@ -13,7 +13,7 @@
 
 <div class="spacer_6"></div>
 
-<form action="{{ S_PRIVMSGS_ACTION }}" method="post" name="post" onsubmit="if(checkForm(this)){ dis_submit_btn(); }else{ return false; }">
+<form action="{{ S_PRIVMSGS_ACTION }}" method="post" name="post">
 {{ csrf_field() }}
 {{ S_HIDDEN_FIELDS|raw }}
 

@@ -166,7 +166,7 @@ class InstallCommand extends Command
      */
     private function isInstalled(): bool
     {
-        return files()->exists(BB_ROOT . '.env');
+        return files()->exists(BB_PATH . '/.env');
     }
 
     /**
@@ -186,14 +186,14 @@ class InstallCommand extends Command
         $this->section('Cleaning Previous Installation');
 
         // Remove .env
-        if (files()->exists(BB_ROOT . '.env')) {
-            files()->delete(BB_ROOT . '.env');
+        if (files()->exists(BB_PATH . '/.env')) {
+            files()->delete(BB_PATH . '/.env');
             $this->line('  <info>✓</info> Removed .env file');
         }
 
         // Remove composer.phar if exists
-        if (files()->exists(BB_ROOT . 'composer.phar')) {
-            files()->delete(BB_ROOT . 'composer.phar');
+        if (files()->exists(BB_PATH . '/composer.phar')) {
+            files()->delete(BB_PATH . '/composer.phar');
             $this->line('  <info>✓</info> Removed composer.phar');
         }
 
@@ -261,7 +261,7 @@ class InstallCommand extends Command
         $this->section('Setting Directory Permissions');
 
         foreach (self::WRITABLE_DIRS as $dir) {
-            $path = BB_ROOT . $dir;
+            $path = BB_PATH . '/' . $dir;
             if (files()->isDirectory($path)) {
                 $this->setPermissionsRecursively($path, 0755, 0644);
                 $this->line(\sprintf('  <info>✓</info> %s', $dir));
@@ -303,7 +303,7 @@ class InstallCommand extends Command
     {
         $this->section('Checking Composer Dependencies');
 
-        if (files()->exists(BB_ROOT . 'vendor/autoload.php')) {
+        if (files()->exists(BB_PATH . '/vendor/autoload.php')) {
             $this->line('  <info>✓</info> Dependencies installed');
 
             return true;
@@ -328,14 +328,14 @@ class InstallCommand extends Command
         $this->section('Environment Configuration');
 
         // Create .env from example if needed
-        if (!files()->exists(BB_ROOT . '.env')) {
-            if (!files()->exists(BB_ROOT . '.env.example')) {
+        if (!files()->exists(BB_PATH . '/.env')) {
+            if (!files()->exists(BB_PATH . '/.env.example')) {
                 $this->error('.env.example file not found!');
 
                 return false;
             }
 
-            files()->copy(BB_ROOT . '.env.example', BB_ROOT . '.env');
+            files()->copy(BB_PATH . '/.env.example', BB_PATH . '/.env');
             $this->line('  <info>✓</info> Created .env file from template');
         }
 
@@ -429,22 +429,36 @@ class InstallCommand extends Command
      */
     private function writeEnvFile(): void
     {
-        $envPath = BB_ROOT . '.env';
+        $envPath = BB_PATH . '/.env';
         $content = files()->get($envPath);
 
         foreach ($this->config as $key => $value) {
-            // Replace existing or append
-            $pattern = "/^{$key}=.*$/m";
-            $replacement = "{$key}={$value}";
+            $formatted = $this->formatEnvValue((string)$value);
+            $pattern = '/^' . preg_quote($key, '/') . '=.*$/m';
+            $replacement = "{$key}={$formatted}";
 
             if (preg_match($pattern, $content)) {
-                $content = preg_replace($pattern, $replacement, $content);
+                $content = preg_replace_callback($pattern, static fn (): string => $replacement, $content);
             } else {
                 $content .= "\n{$replacement}";
             }
         }
 
         files()->put($envPath, $content);
+        @chmod($envPath, 0600);
+    }
+
+    private function formatEnvValue(string $value): string
+    {
+        if ($value === '') {
+            return '';
+        }
+
+        if (preg_match('/[\s#"\'\\\\$`]/', $value) === 1) {
+            return '"' . str_replace(['\\', '"', '$', '`'], ['\\\\', '\\"', '\\$', '\\`'], $value) . '"';
+        }
+
+        return $value;
     }
 
     /**
@@ -523,7 +537,7 @@ class InstallCommand extends Command
 
         try {
             // Reload environment for migrations
-            $dotenv = \Dotenv\Dotenv::createMutable(BB_ROOT);
+            $dotenv = \Dotenv\Dotenv::createMutable(BB_PATH);
             $dotenv->load();
 
             $phinx = new PhinxManager($this->input, $this->output);
@@ -567,7 +581,7 @@ class InstallCommand extends Command
         $this->createStorageLink();
 
         // Update robots.txt
-        $robotsFile = BB_ROOT . 'robots.txt';
+        $robotsFile = BB_PATH . '/robots.txt';
         if (files()->exists($robotsFile) && files()->isWritable($robotsFile)) {
             $content = files()->get($robotsFile);
             $content = str_replace('example.com', $this->config['TP_HOST'], $content);
@@ -614,7 +628,7 @@ class InstallCommand extends Command
         ];
 
         if (isset($configFiles[$webserver])) {
-            $configPath = BB_ROOT . $configFiles[$webserver];
+            $configPath = BB_PATH . '/' . $configFiles[$webserver];
             if (files()->exists($configPath)) {
                 $this->line();
                 $this->line("  <info>Configuration template:</info> {$configPath}");
@@ -695,7 +709,7 @@ class InstallCommand extends Command
 
         // Add cron setup instruction only if external cron is selected
         if (isset($this->config['APP_CRON_ENABLED']) && $this->config['APP_CRON_ENABLED'] === 'false') {
-            $nextSteps[] = 'Setup cron job: <comment>*/10 * * * * cd ' . BB_ROOT . ' && php bull cron:run</comment>';
+            $nextSteps[] = 'Setup cron job: <comment>*/10 * * * * cd ' . BB_PATH . ' && php bull cron:run</comment>';
         }
 
         $this->listing($nextSteps);

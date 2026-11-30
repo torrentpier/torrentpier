@@ -25,21 +25,24 @@ $not_auth_forums_sql = ($excluded_forums_csv) ? "
 $sql = DB()->fetch_rowset('
 	SELECT
 		f.forum_id, f.forum_name, t.topic_title,
+		p.post_anonymous,
 		tor.tor_type, tor.size,
 		sn.seeders, sn.leechers, tr.*
-	FROM ' . BB_FORUMS . ' f, ' . BB_TOPICS . ' t, ' . BB_BT_TRACKER . ' tr, ' . BB_BT_TORRENTS . ' tor, ' . BB_BT_TRACKER_SNAP . " sn
+	FROM ' . BB_BT_TRACKER . ' tr
+	INNER JOIN ' . BB_BT_TORRENTS . ' tor ON (tor.topic_id = tr.topic_id)
+	INNER JOIN ' . BB_BT_TRACKER_SNAP . ' sn ON (sn.topic_id = tor.topic_id)
+	INNER JOIN ' . BB_TOPICS . ' t ON (t.topic_id = tor.topic_id)
+	INNER JOIN ' . BB_FORUMS . ' f ON (f.forum_id = t.forum_id)
+	LEFT JOIN ' . BB_POSTS . " p ON (p.post_id = t.topic_first_post_id)
 	WHERE tr.user_id = {$profiledata['user_id']}
-		AND tr.topic_id = tor.topic_id
-		AND sn.topic_id = tor.topic_id
-		AND tor.topic_id = t.topic_id
-		AND t.forum_id = f.forum_id
 			{$not_auth_forums_sql}
 	GROUP BY tr.topic_id, tr.peer_hash
 	ORDER BY f.forum_name, t.topic_title
 ");
 
 foreach ($sql as $rowset) {
-    if ($rowset['releaser']) {
+    $isAnonymousRelease = !empty($rowset['post_anonymous']) && !IS_AM && !$profile_user_id;
+    if ($rowset['releaser'] && !$isAnonymousRelease) {
         $releasing[] = $rowset;
     } elseif ($rowset['seeder']) {
         $seeding[] = $rowset;

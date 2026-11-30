@@ -28,6 +28,12 @@ try {
     $atomContent = '';
 
     if ($type === 'f') {
+        if ($id > 0) {
+            $isAuth = auth(AUTH_READ, $id, userdata());
+            if (empty($isAuth['auth_read'])) {
+                bb_simple_die(__('ATOM_ERROR'), 403);
+            }
+        }
         // Forum feed
         $provider = new ForumFeedProvider($id);
         $atomContent = $generator->generate($provider);

@@ -120,6 +120,10 @@ class IndexDataController
     private function handleGetForumMods(array $body): string
     {
         $forumId = (int)($body['forum_id'] ?? 0);
+        $isAuth = $forumId > 0 ? auth(AUTH_VIEW, $forumId, userdata()) : [];
+        if (empty($isAuth['auth_view'])) {
+            return ':&nbsp;' . __('NONE');
+        }
 
         datastore()->enqueue(['moderators']);
 
@@ -129,14 +133,14 @@ class IndexDataController
         if (isset($mod['mod_users'][$forumId])) {
             foreach ($mod['mod_users'][$forumId] as $userId) {
                 $username = $mod['name_users'][$userId];
-                $moderators[] = '<a href="' . url()->member($userId, $username) . '">' . $username . '</a>';
+                $moderators[] = '<a href="' . url()->member($userId, $username) . '">' . htmlCHR($username) . '</a>';
             }
         }
 
         if (isset($mod['mod_groups'][$forumId])) {
             foreach ($mod['mod_groups'][$forumId] as $groupId) {
                 $groupName = $mod['name_groups'][$groupId];
-                $moderators[] = '<a href="' . url()->group($groupId, $groupName) . '">' . $groupName . '</a>';
+                $moderators[] = '<a href="' . url()->group($groupId, $groupName) . '">' . htmlCHR($groupName) . '</a>';
             }
         }
 
@@ -152,6 +156,9 @@ class IndexDataController
      */
     private function handleNullRatio(array $body): ResponseInterface
     {
+        if (IS_GUEST) {
+            return $this->error(__('NEED_TO_LOGIN_FIRST'));
+        }
         if (!config()->get('tracker.ratio_null_enabled') || !SHOW_BT_STATS) {
             return $this->error(__('MODULE_OFF'));
         }
@@ -243,6 +250,9 @@ class IndexDataController
             'speed_up' => 0, 'speed_down' => 0,
         ];
         $profiledata = get_userdata($userId);
+        if (!$profiledata) {
+            return $this->error(__('NO_USER_ID_SPECIFIED'));
+        }
 
         $speedUp = ($btu['speed_up']) ? humn_size($btu['speed_up']) . '/s' : '0 KB/s';
         $speedDown = ($btu['speed_down']) ? humn_size($btu['speed_down']) . '/s' : '0 KB/s';

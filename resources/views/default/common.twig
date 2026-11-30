@@ -20,6 +20,7 @@
 <!--========================================================================-->
 
 <form action="{{ FORM_ACTION }}" method="{{ FORM_METHOD }}">
+	{% if FORM_METHOD|lower == 'post' %}{{ csrf_field() }}{% endif %}
 	{{ HIDDEN_FIELDS|raw }}
 
 	<div class="spacer_10"></div>

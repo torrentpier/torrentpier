@@ -324,7 +324,7 @@ class UnifiedCacheSystem
                 return new MemoryStorage;
 
             case 'memcached':
-                $memcachedConfig = $this->cfg['memcached'] ?? ['host' => '127.0.0.1', 'port' => 11211];
+                $memcachedConfig = $this->cfg['stores']['memcached'] ?? $this->cfg['memcached'] ?? ['host' => '127.0.0.1', 'port' => 11211];
                 $host = $memcachedConfig['host'] ?? '127.0.0.1';
                 $port = (int)($memcachedConfig['port'] ?? 11211);
 
@@ -339,8 +339,17 @@ class UnifiedCacheSystem
 
                 // Verify memcached is actually reachable
                 $stats = $connection->getStats();
+                $reachable = false;
+                if (\is_array($stats)) {
+                    foreach ($stats as $stat) {
+                        if (\is_array($stat) && ($stat['pid'] ?? -1) > 0) {
+                            $reachable = true;
+                            break;
+                        }
+                    }
+                }
 
-                if (empty($stats)) {
+                if (!$reachable) {
                     throw new RuntimeException("Memcached server at {$host}:{$port} is unreachable");
                 }
 
@@ -408,7 +417,7 @@ class UnifiedCacheSystem
                 return new MemoryStorage;
 
             case 'memcached':
-                $memcachedConfig = $this->cfg['memcached'] ?? ['host' => '127.0.0.1', 'port' => 11211];
+                $memcachedConfig = $this->cfg['stores']['memcached'] ?? $this->cfg['memcached'] ?? ['host' => '127.0.0.1', 'port' => 11211];
                 $host = $memcachedConfig['host'] ?? '127.0.0.1';
                 $port = (int)($memcachedConfig['port'] ?? 11211);
 
@@ -423,8 +432,17 @@ class UnifiedCacheSystem
 
                 // Verify memcached is actually reachable
                 $stats = $connection->getStats();
+                $reachable = false;
+                if (\is_array($stats)) {
+                    foreach ($stats as $stat) {
+                        if (\is_array($stat) && ($stat['pid'] ?? -1) > 0) {
+                            $reachable = true;
+                            break;
+                        }
+                    }
+                }
 
-                if (empty($stats)) {
+                if (!$reachable) {
                     throw new RuntimeException("Memcached server at {$host}:{$port} is unreachable");
                 }
 

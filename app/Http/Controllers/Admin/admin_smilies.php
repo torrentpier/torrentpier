@@ -29,26 +29,32 @@ $s_hidden_fields = '';
 $smiley_paks = $smiley_images = [];
 
 // Read a listing of uploaded smiles
-$smilesDirectory = new DirectoryIterator($pathToSmilesDir);
+if (is_dir($pathToSmilesDir)) {
+    $smilesDirectory = new DirectoryIterator($pathToSmilesDir);
 
-foreach ($smilesDirectory as $files) {
-    if ($files->isFile()) {
-        $extension = strtolower(pathinfo($files->getFilename(), PATHINFO_EXTENSION));
-        if (in_array($extension, ['png', 'gif'], true) && getimagesize($pathToSmilesDir . '/' . $files->getFilename())) {
-            $smiley_images[] = $files->getFilename();
-        } elseif ($extension === 'pak') {
-            $smiley_paks[] = $files->getFilename();
+    foreach ($smilesDirectory as $files) {
+        if ($files->isFile()) {
+            $extension = strtolower(pathinfo($files->getFilename(), PATHINFO_EXTENSION));
+            if (in_array($extension, ['png', 'gif'], true) && getimagesize($pathToSmilesDir . '/' . $files->getFilename())) {
+                $smiley_images[] = $files->getFilename();
+            } elseif ($extension === 'pak') {
+                $smiley_paks[] = $files->getFilename();
+            }
         }
     }
 }
 
 // Select main mode
-if (request()->has('import_pack')) {
-    $smile_pak = request()->getString('smile_pak');
-    $clear_current = request()->getInt('clear_current');
-    $replace_existing = request()->getInt('replace');
+if (request()->isPost() && request()->post->has('import_pack')) {
+    $smile_pak = request()->post->getString('smile_pak');
+    $clear_current = request()->post->getInt('clear_current');
+    $replace_existing = request()->post->getInt('replace');
 
     if (!empty($smile_pak)) {
+        if (!in_array($smile_pak, $smiley_paks, true)) {
+            bb_die('Could not read smiley pak file', 400);
+        }
+
         // The user has already selected a smile_pak file.. Import it
         if (!empty($clear_current)) {
             $sql = 'DELETE FROM ' . BB_SMILIES;
@@ -158,24 +164,25 @@ if (request()->has('import_pack')) {
 } elseif (request()->has('add')) {
     $filename_list = '';
     for ($i = 0, $iMax = count($smiley_images); $i < $iMax; $i++) {
-        $filename_list .= '<option value="' . $smiley_images[$i] . '">' . $smiley_images[$i] . '</option>';
+        $imgName = htmlCHR($smiley_images[$i]);
+        $filename_list .= '<option value="' . $imgName . '">' . $imgName . '</option>';
     }
 
     $s_hidden_fields = '<input type="hidden" name="mode" value="savenew" />';
 
     template()->assign_vars([
         'TPL_SMILE_EDIT' => true,
-        'SMILEY_IMG' => $smilesUrlPath . '/' . $smiley_images[0],
+        'SMILEY_IMG' => !empty($smiley_images) ? htmlCHR($smilesUrlPath . '/' . $smiley_images[0]) : '',
         'S_SMILEY_ACTION' => 'admin_smilies.php',
         'S_HIDDEN_FIELDS' => $s_hidden_fields,
         'S_FILENAME_OPTIONS' => $filename_list,
-        'S_SMILEY_BASEDIR' => $smilesUrlPath,
+        'S_SMILEY_BASEDIR' => htmlCHR($smilesUrlPath),
     ]);
 } elseif ($mode != '') {
     switch ($mode) {
         case 'delete':
-            $confirmed = request()->post->has('confirm');
-            $smiley_id = request()->getInt('id');
+            $confirmed = request()->isPost() && request()->post->has('confirm');
+            $smiley_id = $confirmed ? request()->post->getInt('id') : request()->getInt('id');
 
             if ($confirmed) {
                 $sql = 'DELETE FROM ' . BB_SMILIES . ' WHERE smilies_id = ' . $smiley_id;
@@ -218,7 +225,8 @@ if (request()->has('import_pack')) {
                 } else {
                     $smiley_selected = '';
                 }
-                $filename_list .= '<option value="' . $smiley_images[$i] . '"' . $smiley_selected . '>' . $smiley_images[$i] . '</option>';
+                $imgName = htmlCHR($smiley_images[$i]);
+                $filename_list .= '<option value="' . $imgName . '"' . $smiley_selected . '>' . $imgName . '</option>';
             }
 
             $s_hidden_fields = '<input type="hidden" name="mode" value="save" /><input type="hidden" name="smile_id" value="' . $smile_data['smilies_id'] . '" />';
@@ -227,24 +235,27 @@ if (request()->has('import_pack')) {
                 'TPL_SMILE_EDIT' => true,
                 'SMILEY_CODE' => htmlspecialchars($smile_data['code'], ENT_QUOTES),
                 'SMILEY_EMOTICON' => htmlspecialchars($smile_data['emoticon'], ENT_QUOTES),
-                'SMILEY_IMG' => $smilesUrlPath . '/' . $smiley_edit_img,
+                'SMILEY_IMG' => $smiley_edit_img !== '' ? htmlCHR($smilesUrlPath . '/' . $smiley_edit_img) : '',
                 'S_SMILEY_ACTION' => 'admin_smilies.php',
                 'S_HIDDEN_FIELDS' => $s_hidden_fields,
                 'S_FILENAME_OPTIONS' => $filename_list,
-                'S_SMILEY_BASEDIR' => $smilesUrlPath,
+                'S_SMILEY_BASEDIR' => htmlCHR($smilesUrlPath),
             ]);
 
             break;
 
         case 'save':
-            $smile_code = trim(request()->getString('smile_code'));
-            $smile_url = trim(request()->getString('smile_url'));
+            if (!request()->isPost()) {
+                bb_die('CSRF token mismatch.', 419);
+            }
+            $smile_code = trim(request()->post->getString('smile_code'));
+            $smile_url = trim(request()->post->getString('smile_url'));
             $smile_url = ltrim(basename($smile_url), "'");
-            $smile_emotion = trim(request()->getString('smile_emotion'));
-            $smile_id = request()->getInt('smile_id');
+            $smile_emotion = trim(request()->post->getString('smile_emotion'));
+            $smile_id = request()->post->getInt('smile_id');
 
             // If no code was entered complain
-            if ($smile_code == '' || $smile_url == '') {
+            if ($smile_code == '' || $smile_url == '' || !in_array($smile_url, $smiley_images, true)) {
                 bb_die(__('FIELDS_EMPTY'), 400);
             }
 
@@ -264,13 +275,16 @@ if (request()->has('import_pack')) {
             break;
 
         case 'savenew':
-            $smile_code = trim(request()->getString('smile_code'));
-            $smile_url = trim(request()->getString('smile_url'));
+            if (!request()->isPost()) {
+                bb_die('CSRF token mismatch.', 419);
+            }
+            $smile_code = trim(request()->post->getString('smile_code'));
+            $smile_url = trim(request()->post->getString('smile_url'));
             $smile_url = ltrim(basename($smile_url), "'");
-            $smile_emotion = trim(request()->getString('smile_emotion'));
+            $smile_emotion = trim(request()->post->getString('smile_emotion'));
 
             // If no code was entered complain
-            if ($smile_code == '' || $smile_url == '') {
+            if ($smile_code == '' || $smile_url == '' || !in_array($smile_url, $smiley_images, true)) {
                 bb_die(__('FIELDS_EMPTY'), 400);
             }
 
@@ -315,7 +329,7 @@ if (request()->has('import_pack')) {
         template()->assign_block_vars('smiles', [
             'ROW_CLASS' => $row_class,
 
-            'SMILEY_IMG' => $smilesUrlPath . '/' . $smilies[$i]['smile_url'],
+            'SMILEY_IMG' => htmlCHR($smilesUrlPath . '/' . $smilies[$i]['smile_url']),
             'CODE' => htmlspecialchars($smilies[$i]['code'], ENT_QUOTES),
             'EMOT' => htmlspecialchars($smilies[$i]['emoticon'], ENT_QUOTES),
 

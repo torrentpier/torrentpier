@@ -56,10 +56,17 @@ class ModActionController
     private function handleTorStatus(array $body): ResponseInterface
     {
         $topics = (string)($body['topic_ids'] ?? '');
-        $status = (int)($body['status'] ?? 0);
+        if (!isset($body['status']) || !is_numeric($body['status'])) {
+            return $this->error(__('TOR_STATUS_FAILED'));
+        }
+        $status = (int)$body['status'];
 
         if (!isset(__('TOR_STATUS_NAME')[$status])) {
             return $this->error(__('TOR_STATUS_FAILED'));
+        }
+
+        if ($status == TOR_CLOSED_CPHOLD && !IS_ADMIN) {
+            return $this->error(__('TOR_DONT_CHANGE'));
         }
 
         $topicIdsList = explode(',', $topics);
@@ -79,6 +86,10 @@ class ModActionController
 
             if (!$tor) {
                 return $this->error(__('TORRENT_FAILED'));
+            }
+
+            if ($error = $this->verifyModRights((int)$tor['forum_id'])) {
+                return $error;
             }
 
             Moderation::changeStatus($topicId, $status);
@@ -178,40 +189,40 @@ class ModActionController
             return $this->error(__('NO_USER_ID_SPECIFIED'));
         }
 
-        $regIp = DB()->fetch_rowset('SELECT username, user_id, user_rank FROM ' . BB_USERS . "
-            WHERE user_reg_ip = '{$profiledata['user_reg_ip']}'
-                AND user_reg_ip != 0
-                AND user_id != {$profiledata['user_id']}
-            ORDER BY username");
-
-        $lastIp = DB()->fetch_rowset('SELECT username, user_id, user_rank FROM ' . BB_USERS . "
-            WHERE user_last_ip = '{$profiledata['user_last_ip']}'
-                AND user_last_ip != 0
-                AND user_id != {$profiledata['user_id']}");
-
         $linkRegIp = $linkLastIp = '';
+        $isHidden = ($profiledata['user_level'] == ADMIN && !IS_ADMIN)
+            || ($profiledata['user_level'] == MOD && !IS_AM);
 
-        if (!empty($regIp)) {
-            $linkRegIp .= __('OTHER_IP') . '&nbsp';
-            foreach ($regIp as $row) {
-                $linkRegIp .= profile_url($row) . ', ';
-            }
-            $linkRegIp = rtrim($linkRegIp, ', ');
-        }
-
-        if (!empty($lastIp)) {
-            $linkLastIp .= __('OTHER_IP') . '&nbsp';
-            foreach ($lastIp as $row) {
-                $linkLastIp .= profile_url($row) . ', ';
-            }
-            $linkLastIp = rtrim($linkLastIp, ', ');
-        }
-
-        if ($profiledata['user_level'] == ADMIN && !IS_ADMIN) {
-            $regIpDisplay = $lastIpDisplay = __('HIDDEN');
-        } elseif ($profiledata['user_level'] == MOD && !IS_AM) {
+        if ($isHidden) {
             $regIpDisplay = $lastIpDisplay = __('HIDDEN');
         } else {
+            $regIp = DB()->fetch_rowset('SELECT username, user_id, user_rank FROM ' . BB_USERS . "
+                WHERE user_reg_ip = '{$profiledata['user_reg_ip']}'
+                    AND user_reg_ip != 0
+                    AND user_id != {$profiledata['user_id']}
+                ORDER BY username");
+
+            $lastIp = DB()->fetch_rowset('SELECT username, user_id, user_rank FROM ' . BB_USERS . "
+                WHERE user_last_ip = '{$profiledata['user_last_ip']}'
+                    AND user_last_ip != 0
+                    AND user_id != {$profiledata['user_id']}");
+
+            if (!empty($regIp)) {
+                $linkRegIp .= __('OTHER_IP') . '&nbsp';
+                foreach ($regIp as $row) {
+                    $linkRegIp .= profile_url($row) . ', ';
+                }
+                $linkRegIp = rtrim($linkRegIp, ', ');
+            }
+
+            if (!empty($lastIp)) {
+                $linkLastIp .= __('OTHER_IP') . '&nbsp';
+                foreach ($lastIp as $row) {
+                    $linkLastIp .= profile_url($row) . ', ';
+                }
+                $linkLastIp = rtrim($linkLastIp, ', ');
+            }
+
             $userRegIp = IPHelper::decode($profiledata['user_reg_ip']);
             $userLastIp = IPHelper::decode($profiledata['user_last_ip']);
             $regIpDisplay = '<a href="' . config()->get('services.whois_info') . $userRegIp . '" class="gen" target="_blank">' . $userRegIp . '</a>';

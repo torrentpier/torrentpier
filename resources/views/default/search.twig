@@ -134,7 +134,7 @@
             return;
         }
 
-        opener.document.forms['post'].{{ INPUT_NAME }}.value = selected_username;
+        opener.document.forms['post']['{{ INPUT_NAME|e('js') }}'].value = selected_username;
         opener.focus();
         window.close();
     }

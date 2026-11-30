@@ -77,6 +77,8 @@ class UserFeedProvider implements FeedProviderInterface
      */
     private function getUserTopics(): array
     {
+        $anonSql = (\defined('IS_AM') && IS_AM) ? '' : ' AND (p1.post_anonymous = 0 OR p1.post_anonymous IS NULL)';
+
         $sql = '
             SELECT
                 t.topic_id, t.topic_title, t.topic_status, t.tracker_status, t.forum_id,
@@ -94,7 +96,7 @@ class UserFeedProvider implements FeedProviderInterface
             LEFT JOIN ' . BB_POSTS . ' p2 ON(t.topic_last_post_id = p2.post_id)
             LEFT JOIN ' . BB_POSTS_HTML . ' pt ON(p1.post_id = pt.post_id)
             LEFT JOIN ' . BB_BT_TORRENTS . " tor ON(t.topic_id = tor.topic_id)
-            WHERE t.topic_poster = {$this->userId}
+            WHERE t.topic_poster = {$this->userId}{$anonSql}
             ORDER BY t.topic_last_post_time DESC
             LIMIT 50
         ";

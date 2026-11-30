@@ -34,6 +34,22 @@ if ($mode == 'delete' && request()->post->has('cancel')) {
 }
 
 if ($mode != '') {
+    $ranks_dir = 'assets/images/ranks/';
+    $rank_images = [];
+
+    if (files()->isDirectory($ranks_dir)) {
+        $allowed_extensions = ['gif', 'png', 'jpg', 'jpeg', 'bmp', 'webp', 'avif', 'ico'];
+
+        foreach (files()->files($ranks_dir) as $filePath) {
+            $file = basename($filePath);
+            $ext = strtolower(pathinfo($file, PATHINFO_EXTENSION));
+            if (in_array($ext, $allowed_extensions, true)) {
+                $rank_images[] = $file;
+            }
+        }
+        sort($rank_images);
+    }
+
     if ($mode == 'edit' || $mode == 'add') {
         //
         // They want to add a new rank, show the form.
@@ -58,23 +74,6 @@ if ($mode != '') {
 
         $s_hidden_fields .= '<input type="hidden" name="mode" value="save" />';
 
-        // Scan the ranks images folder
-        $ranks_dir = 'assets/images/ranks/';
-        $rank_images = [];
-
-        if (files()->isDirectory($ranks_dir)) {
-            $allowed_extensions = ['gif', 'png', 'jpg', 'jpeg', 'bmp', 'webp', 'avif', 'ico'];
-
-            foreach (files()->files($ranks_dir) as $filePath) {
-                $file = basename($filePath);
-                $ext = strtolower(pathinfo($file, PATHINFO_EXTENSION));
-                if (in_array($ext, $allowed_extensions)) {
-                    $rank_images[] = $file;
-                }
-            }
-            sort($rank_images);
-        }
-
         template()->assign_vars([
             'TPL_RANKS_EDIT' => true,
 
@@ -89,19 +88,19 @@ if ($mode != '') {
 
         // Pass the list of images to the template
         foreach ($rank_images as $img) {
-            $img_path = 'assets/images/ranks/' . $img;
+            $img_path = $ranks_dir . $img;
             $selected = !empty($rank_info['rank_image']) && $rank_info['rank_image'] == $img_path;
 
             template()->assign_block_vars('rank_images', [
-                'IMAGE_FILE' => $img,
-                'IMAGE_PATH' => $img_path,
+                'IMAGE_FILE' => htmlCHR($img),
+                'IMAGE_PATH' => htmlCHR($img_path),
                 'SELECTED' => $selected,
             ]);
         }
     } elseif ($mode == 'save') {
-        //
-        // Ok, they sent us our info, let's update it.
-        //
+        if (!request()->isPost()) {
+            bb_die('CSRF token mismatch.', 419);
+        }
 
         $rank_id = request()->post->getInt('id');
         $rank_title = trim(request()->post->getString('title'));
@@ -112,13 +111,13 @@ if ($mode != '') {
             bb_die(__('MUST_SELECT_RANK'), 400);
         }
 
-        //
-        // The rank image has to be a jpg, gif or png
-        //
-        if ($rank_image != '') {
-            if (!preg_match('/(\.gif|\.png|\.jpg|\.jpeg|\.bmp|\.webp|\.avif|\.ico)$/is', $rank_image)) {
-                $rank_image = '';
-            }
+        if ($rank_style !== '' && !preg_match('/^[A-Za-z0-9 _-]*$/', $rank_style)) {
+            bb_die(__('WRONG_INPUT'), 400);
+        }
+
+        $allowed_rank_images = array_map(static fn (string $img): string => $ranks_dir . $img, $rank_images);
+        if ($rank_image !== '' && !in_array($rank_image, $allowed_rank_images, true)) {
+            $rank_image = '';
         }
 
         if ($rank_id) {
@@ -150,8 +149,8 @@ if ($mode != '') {
         // Ok, they want to delete their rank
         //
 
-        $confirmed = request()->post->has('confirm');
-        $rank_id = request()->getInt('id');
+        $confirmed = request()->isPost() && request()->post->has('confirm');
+        $rank_id = $confirmed ? request()->post->getInt('id') : request()->getInt('id');
 
         if ($confirmed) {
             if ($rank_id) {

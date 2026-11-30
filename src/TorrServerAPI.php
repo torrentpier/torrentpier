@@ -136,6 +136,10 @@ class TorrServerAPI
      */
     public function saveM3U(int $topic_id, string $hash): bool
     {
+        if (!ctype_xdigit($hash)) {
+            return false;
+        }
+
         $m3uFile = Attachment::getPath($topic_id, M3U_EXT_ID);
 
         // Make stream call to store torrent in memory (2 retry max)
@@ -174,8 +178,7 @@ class TorrServerAPI
                     }
                 }
 
-                // Store M3U file
-                if ($validResponse && !files()->isFile($m3uFile)) {
+                if ($validResponse) {
                     files()->put($m3uFile, $responseBody);
                 }
             } else {
@@ -226,7 +229,12 @@ class TorrServerAPI
      */
     public function getFfpInfo(string $hash, int $index, int $topic_id): mixed
     {
-        if (!$response = CACHE('tr_cache')->get("ffprobe_m3u_{$topic_id}")) {
+        if (!ctype_xdigit($hash)) {
+            return false;
+        }
+
+        $response = CACHE('tr_cache')->get("ffprobe_m3u_{$topic_id}");
+        if (!$response instanceof stdClass) {
             $response = new stdClass;
         }
 
@@ -249,9 +257,13 @@ class TorrServerAPI
                     ],
                 ]);
 
-                $response->{$index} = $httpResponse->getBody()->getContents();
-                if ($httpResponse->getStatusCode() === 200 && !empty($response->{$index})) {
-                    CACHE('tr_cache')->set("ffprobe_m3u_{$topic_id}", $response, 3600);
+                $body = $httpResponse->getBody()->getContents();
+                if ($httpResponse->getStatusCode() === 200 && $body !== '') {
+                    $decoded = json_decode($body);
+                    if (json_last_error() === JSON_ERROR_NONE && \is_object($decoded)) {
+                        $response->{$index} = $decoded;
+                        CACHE('tr_cache')->set("ffprobe_m3u_{$topic_id}", $response, 3600);
+                    }
                 } else {
                     bb_log("TorrServer (ERROR) [{$this->url}]: Response code: {$httpResponse->getStatusCode()}" . LOG_LF);
                 }
@@ -268,6 +280,10 @@ class TorrServerAPI
      */
     private function getStream(string $hash): bool
     {
+        if (!ctype_xdigit($hash)) {
+            return false;
+        }
+
         try {
             $response = $this->client->get($this->url . $this->endpoints['stream'], [
                 'timeout' => config()->get('services.torrserver.timeout'),

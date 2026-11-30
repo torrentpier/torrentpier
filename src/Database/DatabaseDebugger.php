@@ -457,7 +457,7 @@ class DatabaseDebugger
     private function initializeDebugSettings(): void
     {
         $tracyExplain = (bool)request()->cookies->get('tracy_explain');
-        $this->dbg_enabled = tracy()->isDebugAllowed() || $tracyExplain;
+        $this->dbg_enabled = tracy()->isDebugAllowed();
         $this->do_explain = $this->dbg_enabled && $tracyExplain;
     }
 }

@@ -20,6 +20,8 @@ use PDOException;
  */
 class ManticoreSearch
 {
+    private const array ALLOWED_INDEXES = ['topics_rt', 'posts_rt', 'users_rt'];
+
     /**
      * PDO connection to Manticore
      */
@@ -165,22 +167,31 @@ class ManticoreSearch
      */
     public function search(string $query, string $index, array $forum_ids = [], int $limit = 5000, int $offset = 0): array
     {
+        if (!\in_array($index, self::ALLOWED_INDEXES, true)) {
+            bb_log("Invalid Manticore index: {$index}" . LOG_LF, 'manticore_error');
+
+            return ['matches' => [], 'total' => 0];
+        }
+
         try {
-            // Escape special characters in the query
             $escapedQuery = $this->escapeMatch($query);
 
             $where = ['MATCH(?)'];
-            $params = [$escapedQuery];
 
             if (!empty($forum_ids) && $index !== 'users_rt') {
-                $placeholders = str_repeat('?,', \count($forum_ids) - 1) . '?';
-                $where[] = "forum_id IN ({$placeholders})";
-                $params = array_merge($params, $forum_ids);
+                $forumIds = array_values(array_unique(array_map('intval', $forum_ids)));
+                $where[] = 'forum_id IN (' . implode(',', $forumIds) . ')';
             }
 
-            $sql = "SELECT * FROM {$index} WHERE " . implode(' AND ', $where) . " LIMIT {$offset}, {$limit}";
+            $offset = max(0, $offset);
+            $limit = max(1, $limit);
+            $maxMatches = $offset + $limit;
+            $optionSql = $maxMatches > 1000 ? " OPTION max_matches={$maxMatches}" : '';
+
+            $sql = "SELECT * FROM {$index} WHERE " . implode(' AND ', $where) . " LIMIT {$offset}, {$limit}{$optionSql}";
             $stmt = $this->pdo->prepare($sql);
-            $stmt->execute($params);
+            $stmt->bindValue(1, $escapedQuery, PDO::PARAM_STR);
+            $stmt->execute();
 
             $results = [];
             while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
@@ -226,33 +237,34 @@ class ManticoreSearch
                 // If updating text field (topic_title is text), must use REPLACE with all fields
                 // Text/string fields cannot be updated with UPDATE in Manticore
                 else {
-                    $sql = 'REPLACE INTO topics_rt (id, topic_title, forum_id) VALUES (?, ?, ?)';
+                    $finalForumId = (int)($forum_id ?? $existing['forum_id'] ?? 0);
+                    $sql = "REPLACE INTO topics_rt (id, topic_title, forum_id) VALUES ({$topic_id}, ?, {$finalForumId})";
                     $stmt = $this->pdo->prepare($sql);
-                    $stmt->execute([
-                        $topic_id,
-                        $topic_title ?? $existing['topic_title'],
-                        $forum_id ?? $existing['forum_id'],
-                    ]);
+                    $stmt->bindValue(1, (string)($topic_title ?? $existing['topic_title']), PDO::PARAM_STR);
+                    $stmt->execute();
                 }
             } else {
-                // INSERT new record
                 $columns = ['id'];
-                $params = [$topic_id];
+                $values = [(string)$topic_id];
+                $stringParams = [];
 
                 if ($topic_title !== null) {
                     $columns[] = 'topic_title';
-                    $params[] = $topic_title;
+                    $values[] = '?';
+                    $stringParams[] = $topic_title;
                 }
 
                 if ($forum_id !== null) {
                     $columns[] = 'forum_id';
-                    $params[] = $forum_id;
+                    $values[] = (string)$forum_id;
                 }
 
-                $placeholders = str_repeat('?,', \count($columns) - 1) . '?';
-                $sql = 'REPLACE INTO topics_rt (' . implode(', ', $columns) . ') VALUES (' . $placeholders . ')';
+                $sql = 'REPLACE INTO topics_rt (' . implode(', ', $columns) . ') VALUES (' . implode(', ', $values) . ')';
                 $stmt = $this->pdo->prepare($sql);
-                $stmt->execute($params);
+                foreach ($stringParams as $idx => $val) {
+                    $stmt->bindValue($idx + 1, $val, PDO::PARAM_STR);
+                }
+                $stmt->execute();
             }
         } catch (PDOException $e) {
             bb_log("Failed to upsert topic {$topic_id}: " . $e->getMessage() . LOG_LF, 'manticore_error');
@@ -305,45 +317,47 @@ class ManticoreSearch
                 // If updating text fields (post_text or topic_title are text), must use REPLACE with all fields
                 // Text/string fields cannot be updated with UPDATE in Manticore
                 else {
-                    $sql = 'REPLACE INTO posts_rt (id, post_text, topic_title, topic_id, forum_id) VALUES (?, ?, ?, ?, ?)';
+                    $finalTopicId = (int)($topic_id ?? $existing['topic_id'] ?? 0);
+                    $finalForumId = (int)($forum_id ?? $existing['forum_id'] ?? 0);
+                    $sql = "REPLACE INTO posts_rt (id, post_text, topic_title, topic_id, forum_id) VALUES ({$post_id}, ?, ?, {$finalTopicId}, {$finalForumId})";
                     $stmt = $this->pdo->prepare($sql);
-                    $stmt->execute([
-                        $post_id,
-                        $post_text ?? $existing['post_text'],
-                        $topic_title ?? $existing['topic_title'],
-                        $topic_id ?? $existing['topic_id'],
-                        $forum_id ?? $existing['forum_id'],
-                    ]);
+                    $stmt->bindValue(1, (string)($post_text ?? $existing['post_text']), PDO::PARAM_STR);
+                    $stmt->bindValue(2, (string)($topic_title ?? $existing['topic_title']), PDO::PARAM_STR);
+                    $stmt->execute();
                 }
             } else {
-                // INSERT new record
                 $columns = ['id'];
-                $params = [$post_id];
+                $values = [(string)$post_id];
+                $stringParams = [];
 
                 if ($post_text !== null) {
                     $columns[] = 'post_text';
-                    $params[] = $post_text;
+                    $values[] = '?';
+                    $stringParams[] = $post_text;
                 }
 
                 if ($topic_title !== null) {
                     $columns[] = 'topic_title';
-                    $params[] = $topic_title;
+                    $values[] = '?';
+                    $stringParams[] = $topic_title;
                 }
 
                 if ($topic_id !== null) {
                     $columns[] = 'topic_id';
-                    $params[] = $topic_id;
+                    $values[] = (string)$topic_id;
                 }
 
                 if ($forum_id !== null) {
                     $columns[] = 'forum_id';
-                    $params[] = $forum_id;
+                    $values[] = (string)$forum_id;
                 }
 
-                $placeholders = str_repeat('?,', \count($columns) - 1) . '?';
-                $sql = 'REPLACE INTO posts_rt (' . implode(', ', $columns) . ') VALUES (' . $placeholders . ')';
+                $sql = 'REPLACE INTO posts_rt (' . implode(', ', $columns) . ') VALUES (' . implode(', ', $values) . ')';
                 $stmt = $this->pdo->prepare($sql);
-                $stmt->execute($params);
+                foreach ($stringParams as $idx => $val) {
+                    $stmt->bindValue($idx + 1, $val, PDO::PARAM_STR);
+                }
+                $stmt->execute();
             }
         } catch (PDOException $e) {
             bb_log("Failed to upsert post {$post_id}: " . $e->getMessage() . LOG_LF, 'manticore_error');
@@ -363,22 +377,10 @@ class ManticoreSearch
         }
 
         try {
-            // Check if record exists
-            $stmt = $this->pdo->prepare("SELECT id FROM users_rt WHERE id = {$user_id}");
+            $sql = "REPLACE INTO users_rt (id, username) VALUES ({$user_id}, ?)";
+            $stmt = $this->pdo->prepare($sql);
+            $stmt->bindValue(1, $username, PDO::PARAM_STR);
             $stmt->execute();
-            $exists = $stmt->fetch(PDO::FETCH_ASSOC);
-
-            if ($exists) {
-                // username is a string attribute, can be updated with UPDATE
-                $sql = "UPDATE users_rt SET username = ? WHERE id = {$user_id}";
-                $stmt = $this->pdo->prepare($sql);
-                $stmt->execute([$username]);
-            } else {
-                // INSERT new record
-                $sql = 'REPLACE INTO users_rt (id, username) VALUES (?, ?)';
-                $stmt = $this->pdo->prepare($sql);
-                $stmt->execute([$user_id, $username]);
-            }
         } catch (PDOException $e) {
             bb_log("Failed to upsert user {$user_id}: " . $e->getMessage() . LOG_LF, 'manticore_error');
         }
@@ -469,11 +471,12 @@ class ManticoreSearch
             $topics = DB()->fetch_rowset('
                 SELECT topic_id, topic_title, forum_id
                 FROM ' . BB_TOPICS . "
+                ORDER BY topic_id ASC
                 LIMIT {$batchSize} OFFSET {$offset}");
 
             foreach ($topics as $topic) {
                 try {
-                    $this->upsertTopic($topic['topic_id'], $topic['topic_title'], $topic['forum_id']);
+                    $this->upsertTopic((int)$topic['topic_id'], $topic['topic_title'], (int)$topic['forum_id']);
                 } catch (Exception $e) {
                     $topicsErrors++;
                     if ($topicsErrors <= 10) {
@@ -485,25 +488,27 @@ class ManticoreSearch
         }
 
         // --- POSTS ---
-        $totalPosts = (int)DB()->fetch_row('SELECT COUNT(*) AS cnt FROM ' . BB_POSTS_TEXT)['cnt'];
+        $totalPosts = (int)DB()->fetch_row('SELECT COUNT(*) AS cnt FROM ' . BB_POSTS_TEXT . ' pt INNER JOIN ' . BB_POSTS . ' p ON p.post_id = pt.post_id')['cnt'];
         $log_message[] = "Indexing posts: total {$totalPosts}";
         $postsErrors = 0;
 
         for ($offset = 0; $offset < $totalPosts; $offset += $batchSize) {
             $posts = DB()->fetch_rowset('
-                SELECT pt.post_id, pt.post_text, t.topic_title, t.topic_id, t.forum_id
+                SELECT pt.post_id, pt.post_text, t.topic_title, p.topic_id, p.forum_id
                 FROM ' . BB_POSTS_TEXT . ' pt
-                LEFT JOIN ' . BB_TOPICS . " t ON pt.post_id = t.topic_first_post_id
+                INNER JOIN ' . BB_POSTS . ' p ON p.post_id = pt.post_id
+                LEFT JOIN ' . BB_TOPICS . " t ON t.topic_id = p.topic_id
+                ORDER BY pt.post_id ASC
                 LIMIT {$batchSize} OFFSET {$offset}");
 
             foreach ($posts as $post) {
                 try {
                     $this->upsertPost(
-                        $post['post_id'],
+                        (int)$post['post_id'],
                         $post['post_text'],
                         $post['topic_title'] ?? '',
-                        $post['topic_id'] ?? 0,
-                        $post['forum_id'] ?? 0,
+                        (int)($post['topic_id'] ?? 0),
+                        (int)($post['forum_id'] ?? 0),
                     );
                 } catch (Exception $e) {
                     $postsErrors++;
@@ -525,11 +530,12 @@ class ManticoreSearch
                 SELECT user_id, username
                 FROM ' . BB_USERS . '
                 WHERE user_id NOT IN(' . EXCLUDED_USERS . ")
+                ORDER BY user_id ASC
                 LIMIT {$batchSize} OFFSET {$offset}");
 
             foreach ($users as $user) {
                 try {
-                    $this->upsertUser($user['user_id'], $user['username']);
+                    $this->upsertUser((int)$user['user_id'], $user['username']);
                 } catch (Exception $e) {
                     $usersErrors++;
                     if ($usersErrors <= 10) {

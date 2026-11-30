@@ -64,7 +64,7 @@ class Validate
             // Check taken
             $username_sql = DB()->escape($username);
             if ($row = DB()->fetch_row('SELECT username FROM ' . BB_USERS . " WHERE username = '{$username_sql}' LIMIT 1")) {
-                if ((!IS_GUEST && $row['username'] != user()->name) || IS_GUEST) {
+                if ((!IS_GUEST && $row['username'] !== user()->name) || IS_GUEST) {
                     return __('USERNAME_TAKEN');
                 }
             }
@@ -151,8 +151,7 @@ class Validate
             return __('CHOOSE_PASS');
         }
 
-        // Check password confirm
-        if ($password_confirm != $password) {
+        if ($password_confirm !== $password) {
             return __('CHOOSE_PASS_ERR');
         }
 

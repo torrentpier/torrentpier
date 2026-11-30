@@ -51,13 +51,13 @@ class ChangeTorrentController
             return $this->error(__('INVALID_TOPIC_ID'));
         }
 
-        // Check permissions
-        if ($torrent['topic_poster'] == userdata('user_id') && !IS_AM) {
-            if (!\in_array($type, ['del_torrent', 'reg', 'unreg'])) {
+        $isAuth = auth(AUTH_ALL, (int)$torrent['forum_id'], userdata());
+        $isMod = IS_ADMIN || !empty($isAuth['auth_mod']);
+
+        if (!$isMod) {
+            if ((int)$torrent['topic_poster'] !== (int)userdata('user_id') || empty($isAuth['auth_read']) || !\in_array($type, ['del_torrent', 'reg', 'unreg'], true)) {
                 return $this->error(__('ONLY_FOR_MOD'));
             }
-        } elseif (!IS_AM) {
-            return $this->error(__('ONLY_FOR_MOD'));
         }
 
         $title = '';
@@ -102,7 +102,7 @@ class ChangeTorrentController
                 break;
 
             case 'unreg':
-                Registry::unregister($topicId);
+                Registry::unregister($topicId, 'request');
                 log_action()->mod('mod_topic_tor_unregister', [
                     'forum_id' => $torrent['forum_id'],
                     'topic_id' => $topicId,

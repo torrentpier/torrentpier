@@ -78,9 +78,22 @@ class WhoopsManager
     {
         $handler = new EnhancedPrettyPageHandler;
 
-        foreach (config()->get('logging.whoops.blacklist', []) as $key => $secrets) {
+        $blacklist = config()->get('logging.whoops.blacklist', []);
+        foreach ($blacklist as $key => $secrets) {
             foreach ($secrets as $secret) {
                 $handler->blacklist($key, $secret);
+            }
+        }
+
+        foreach ($blacklist['_ENV'] ?? [] as $secret) {
+            $handler->blacklist('_SERVER', $secret);
+        }
+
+        foreach (['_ENV' => $_ENV, '_SERVER' => $_SERVER, '_POST' => $_POST] as $superglobal => $values) {
+            foreach (array_keys($values) as $name) {
+                if (\is_string($name) && preg_match('/PASS|SECRET|KEY|TOKEN/i', $name) === 1) {
+                    $handler->blacklist($superglobal, $name);
+                }
             }
         }
 

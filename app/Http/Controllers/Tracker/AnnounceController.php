@@ -72,7 +72,10 @@ class AnnounceController
         // Numeric
         $port = $uploaded = $downloaded = $left = $numwant = $compact = null;
         foreach ($input_vars_num as $var_name) {
-            ${$var_name} = request()->query->has($var_name) ? (float)request()->query->get($var_name) : null;
+            if (request()->query->has($var_name)) {
+                $rawVal = request()->query->get($var_name);
+                ${$var_name} = (\is_scalar($rawVal) && is_numeric($rawVal)) ? (float)$rawVal : null;
+            }
         }
 
         // Passkey
@@ -142,25 +145,29 @@ class AnnounceController
          */
         if (
             !isset($port)
-            || !is_numeric($port)
+            || !is_finite($port)
             || ($port < 1024 && !$stopped)
             || $port > 0xFFFF
             || (!empty(config()->get('tracker.disallowed_ports')) && \in_array($port, config()->get('tracker.disallowed_ports')))
         ) {
             return $this->msgDie('Invalid port: ' . $port);
         }
+        $port = (int)$port;
 
-        if (!isset($uploaded) || !is_numeric($uploaded) || $uploaded < 0) {
+        if (!isset($uploaded) || !is_finite($uploaded) || $uploaded < 0) {
             return $this->msgDie('Invalid uploaded value: ' . $uploaded);
         }
+        $uploaded = $uploaded >= (float)PHP_INT_MAX ? PHP_INT_MAX : (int)$uploaded;
 
-        if (!isset($downloaded) || !is_numeric($downloaded) || $downloaded < 0) {
+        if (!isset($downloaded) || !is_finite($downloaded) || $downloaded < 0) {
             return $this->msgDie('Invalid downloaded value: ' . $downloaded);
         }
+        $downloaded = $downloaded >= (float)PHP_INT_MAX ? PHP_INT_MAX : (int)$downloaded;
 
-        if (!isset($left) || !is_numeric($left) || $left < 0) {
+        if (!isset($left) || !is_finite($left) || $left < 0) {
             return $this->msgDie('Invalid left value: ' . $left);
         }
+        $left = $left >= (float)PHP_INT_MAX ? PHP_INT_MAX : (int)$left;
 
         if (\strlen($userAgent) > 64) {
             return $this->msgDie('User-Agent must be less than 64 characters long');
@@ -180,7 +187,7 @@ class AnnounceController
 
                 if ($x_ip === request()->query->get('ip')) {
                     $filteredIp = filter_var($x_ip, FILTER_VALIDATE_IP);
-                    if ($filteredIp !== false && (config()->get('tracker.allow_internal_ip') || !filter_var($filteredIp, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE))) {
+                    if ($filteredIp !== false && (config()->get('tracker.allow_internal_ip') || filter_var($filteredIp, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false)) {
                         $ip = $filteredIp;
                     }
                 }
@@ -271,35 +278,18 @@ class AnnounceController
             }
 
             // Assign variables
-            $user_id = $row['user_id'];
-            if (!\defined('IS_GUEST')) {
-                \define('IS_GUEST', (int)$user_id === GUEST_UID);
-            }
-            if (!\defined('IS_ADMIN')) {
-                \define('IS_ADMIN', !IS_GUEST && (int)$row['user_level'] === ADMIN);
-            }
-            if (!\defined('IS_MOD')) {
-                \define('IS_MOD', !IS_GUEST && (int)$row['user_level'] === MOD);
-            }
-            if (!\defined('IS_GROUP_MEMBER')) {
-                \define('IS_GROUP_MEMBER', !IS_GUEST && (int)$row['user_level'] === GROUP_MEMBER);
-            }
-            if (!\defined('IS_USER')) {
-                \define('IS_USER', !IS_GUEST && (int)$row['user_level'] === USER);
-            }
-            if (!\defined('IS_SUPER_ADMIN')) {
-                \define('IS_SUPER_ADMIN', IS_ADMIN && isset(config()->get('auth.super_admins')[$user_id]));
-            }
-            if (!\defined('IS_AM')) {
-                \define('IS_AM', IS_ADMIN || IS_MOD);
-            }
-            $topic_id = $row['topic_id'];
+            $user_id = (int)$row['user_id'];
+            $isGuest = $user_id === GUEST_UID;
+            $isAdmin = !$isGuest && (int)$row['user_level'] === ADMIN;
+            $isMod = !$isGuest && (int)$row['user_level'] === MOD;
+            $isAm = $isAdmin || $isMod;
+            $topic_id = (int)$row['topic_id'];
             $releaser = (int)($user_id == $row['poster_id']);
-            $tor_type = $row['tor_type'];
+            $tor_type = (int)$row['tor_type'];
             $tor_status = $row['tor_status'];
 
             // Check tor status
-            if (!IS_AM && isset(config()->get('tracker.tor_frozen')[$tor_status]) && !(isset(config()->get('tracker.tor_frozen_author_download')[$tor_status]) && $releaser)) {
+            if (!$isAm && isset(config()->get('tracker.tor_frozen')[$tor_status]) && !(isset(config()->get('tracker.tor_frozen_author_download')[$tor_status]) && $releaser)) {
                 return $this->msgDie('Torrent frozen and cannot be downloaded');
             }
 
@@ -387,16 +377,16 @@ class AnnounceController
 
         if ($lp_info && $lp_info['update_time'] < TIMENOW) {
             if ($uploaded > $lp_info['uploaded']) {
-                $speed_up = ceil(($uploaded - $lp_info['uploaded']) / (TIMENOW - $lp_info['update_time']));
+                $speed_up = (int)ceil(($uploaded - $lp_info['uploaded']) / (TIMENOW - $lp_info['update_time']));
             }
             if ($downloaded > $lp_info['downloaded']) {
-                $speed_down = ceil(($downloaded - $lp_info['downloaded']) / (TIMENOW - $lp_info['update_time']));
+                $speed_down = (int)ceil(($downloaded - $lp_info['downloaded']) / (TIMENOW - $lp_info['update_time']));
             }
         }
 
         // Up/Down addition
-        $up_add = ($lp_info && $uploaded > $lp_info['uploaded']) ? $uploaded - $lp_info['uploaded'] : 0;
-        $down_add = ($lp_info && $downloaded > $lp_info['downloaded']) ? $downloaded - $lp_info['downloaded'] : 0;
+        $up_add = ($lp_info && $uploaded > $lp_info['uploaded']) ? (int)($uploaded - $lp_info['uploaded']) : 0;
+        $down_add = ($lp_info && $downloaded > $lp_info['downloaded']) ? (int)($downloaded - $lp_info['downloaded']) : 0;
 
         // Gold/Silver releases
         if (config()->get('tracker.gold_silver_enabled') && $down_add) {
@@ -404,7 +394,7 @@ class AnnounceController
                 $down_add = 0;
             } // Silver releases
             elseif ($tor_type == TOR_TYPE_SILVER) {
-                $down_add = ceil($down_add / 2);
+                $down_add = (int)ceil($down_add / 2);
             }
         }
 

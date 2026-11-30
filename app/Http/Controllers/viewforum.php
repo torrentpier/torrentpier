@@ -72,11 +72,6 @@ if (!empty($forum_data['forum_desc'])) {
     page_cfg('meta_description', $forum_data['forum_desc']);
 }
 
-// Assert canonical URL for SEO-friendly routing
-if (request()->attributes->get('semantic_route') && request()->attributes->get('semantic_route_type') === 'forums') {
-    TorrentPier\Router\SemanticUrl\UrlBuilder::assertCanonical('forums', $forum_id, $forum_data['forum_name']);
-}
-
 // Make jumpbox
 make_jumpbox();
 
@@ -96,12 +91,15 @@ $moderation = (request()->has('mod') && $is_auth['auth_mod']);
 
 if (!$is_auth['auth_view']) {
     if (IS_GUEST) {
-        $forumUrl = url()->forum($forum_id, $forum_data['forum_name'], $start ? ['start' => $start] : []);
-        redirect(LOGIN_URL . '?redirect=' . urlencode($forumUrl));
+        $forumUrl = FORUM_URL . $forum_id . ($start ? "?start={$start}" : '');
+        redirect(LOGIN_URL . '?redirect=' . rawurlencode($forumUrl));
     }
-    // The user is not authed to read this forum ...
     $message = sprintf(__('SORRY_AUTH_VIEW'), $is_auth['auth_view_type']);
     bb_die($message);
+}
+
+if (request()->attributes->get('semantic_route') && request()->attributes->get('semantic_route_type') === 'forums') {
+    TorrentPier\Router\SemanticUrl\UrlBuilder::assertCanonical('forums', $forum_id, $forum_data['forum_name']);
 }
 
 // Redirect to login page if not admin session
@@ -113,7 +111,7 @@ $tor_status = -1;  //  all by default
 if ($is_auth['auth_mod']) {
     $redirect = request()->post->get('redirect', request()->getRequestUri());
     $redirect = url_arg($redirect, 'mod', 1, '&');
-    $mod_redirect_url = LOGIN_URL . "?redirect={$redirect}&admin=1";
+    $mod_redirect_url = LOGIN_URL . '?redirect=' . rawurlencode($redirect) . '&admin=1';
 
     if ($moderation && !userdata('session_admin')) {
         redirect($mod_redirect_url);
@@ -455,7 +453,7 @@ template()->assign_vars([
     'ONLY_NEW_TOPICS_ON' => ($only_new == ONLY_NEW_TOPICS),
 
     'TITLE_MATCH' => htmlCHR($title_match),
-    'SELECT_TPP' => $select_tpp ? build_select('tpp', $select_tpp, $topics_per_page, null, null, 'onchange="$(\'#tpp\').submit();"') : '',
+    'SELECT_TPP' => $select_tpp ? build_select('tpp', $select_tpp, $topics_per_page, null, null, 'onchange="$(\'#tpp-form\').submit();"') : '',
     'T_POST_NEW_TOPIC' => ($forum_data['forum_status'] == FORUM_LOCKED) ? __('FORUM_LOCKED') : $post_new_topic,
     'S_AUTH_LIST' => $u_auth,
     'U_VIEW_FORUM' => url()->forum($forum_id, $forum_data['forum_name']),

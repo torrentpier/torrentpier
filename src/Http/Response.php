@@ -283,7 +283,7 @@ final class Response
             'Content-Type' => 'application/atom+xml; charset=UTF-8',
         ]);
 
-        return self::cache($response, $cacheTtl);
+        return self::cache($response, $cacheTtl, false);
     }
 
     /**

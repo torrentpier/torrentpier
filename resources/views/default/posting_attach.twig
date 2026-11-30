@@ -53,7 +53,7 @@
 {% for item in ATTACH_ROW %}
 <tr>
 	<td class="row5"><b>{{ __('FILENAME') }}</b></td>
-	<td class="row5"><a class="gen" href="{{ item.U_VIEW_ATTACHMENT }}" target="_blank"><b>{{ item.FILE_NAME }}</b></a></td>
+	<td class="row5"><a class="gen" href="{{ item.U_VIEW_ATTACHMENT }}" target="_blank"><b>{{ item.FILE_NAME|e }}</b></a></td>
 </tr>
 <tr>
 	<td class="row1">{{ __('OPTIONS') }}</td>

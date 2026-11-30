@@ -34,6 +34,7 @@ jobs:
         run: ./vendor/bin/php-cs-fixer fix --config=.php-cs-fixer.php --diff
 
       - name: Commit changes
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: stefanzweifel/git-auto-commit-action@v7
         with:
           commit_message: 'style: apply PHP CS Fixer changes'

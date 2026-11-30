@@ -41,13 +41,13 @@ class Poll
         }
         $items = [];
 
-        if (!$poll_data = CACHE('bb_poll_data')->get("poll_{$topic_id}")) {
+        if (!$poll_data = CACHE('bb_poll_data')->get("poll_{$topic_id_csv}")) {
             $poll_data = DB()->table(BB_POLL_VOTES)
                 ->select('topic_id, vote_id, vote_text, vote_result')
                 ->where('topic_id IN (?)', explode(',', $topic_id_csv))
                 ->order('topic_id, vote_id')
                 ->fetchAll();
-            CACHE('bb_poll_data')->set("poll_{$topic_id}", $poll_data);
+            CACHE('bb_poll_data')->set("poll_{$topic_id_csv}", $poll_data);
         }
 
         foreach ($poll_data as $row) {
@@ -60,7 +60,7 @@ class Poll
             $items[$k] = json_encode($v, JSON_THROW_ON_ERROR);
         }
 
-        return \is_array($topic_id) ? $items : $items[$topic_id];
+        return \is_array($topic_id) ? $items : ($items[$topic_id] ?? false);
     }
 
     /**

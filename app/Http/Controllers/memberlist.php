@@ -36,14 +36,24 @@ use App\Models\User;
  * ===========================================================================
  */
 $start = abs(request()->getInt('start'));
-$mode = request()->getString('mode', 'joined');
-$sort_order = (request()->getString('order', 'ASC') === 'ASC') ? 'ASC' : 'DESC';
-$username = trim(request()->getString('username'));
-$role = request()->getString('role', 'all');
-
-// Memberlist sorting
 $mode_types_text = [__('SORT_JOINED'), __('SORT_USERNAME'), __('SORT_LOCATION'), __('SORT_POSTS'), __('SORT_EMAIL'), __('SORT_WEBSITE'), __('SORT_TOP_TEN')];
 $mode_types = ['joined', 'username', 'location', 'posts', 'email', 'website', 'topten'];
+$mode = request()->getString('mode', 'joined');
+if (!in_array($mode, $mode_types, true)) {
+    $mode = 'joined';
+}
+$sort_order = (request()->getString('order', 'ASC') === 'ASC') ? 'ASC' : 'DESC';
+$username = trim(request()->getString('username'));
+$role_select = [
+    'all' => __('ALL'),
+    'user' => __('AUTH_USER'),
+    'admin' => __('AUTH_ADMIN'),
+    'moderator' => __('MODERATOR'),
+];
+$role = request()->getString('role', 'all');
+if (!array_key_exists($role, $role_select)) {
+    $role = 'all';
+}
 
 $select_sort_mode = '<select name="mode">';
 for ($i = 0, $iMax = count($mode_types_text); $i < $iMax; $i++) {
@@ -60,13 +70,6 @@ if ($sort_order == 'ASC') {
 }
 $select_sort_order .= '</select>';
 
-// Role selector
-$role_select = [
-    'all' => __('ALL'),
-    'user' => __('AUTH_USER'),
-    'admin' => __('AUTH_ADMIN'),
-    'moderator' => __('MODERATOR'),
-];
 $select_sort_role = '<select name="role">';
 foreach ($role_select as $key => $value) {
     $selected = ($role == $key) ? ' selected' : '';
@@ -137,12 +140,10 @@ template()->assign_vars([
     'NO_MEMBERS' => empty($memberList),
 ]);
 
-// Pagination
-$paginationurl = "members?mode={$mode}&amp;order={$sort_order}&amp;role={$role}";
-$paginationurl .= !empty($username) ? "&amp;username={$username}" : '';
+$paginationurl = 'members?mode=' . urlencode($mode) . '&amp;order=' . urlencode($sort_order) . '&amp;role=' . urlencode($role);
+$paginationurl .= !empty($username) ? '&amp;username=' . urlencode($username) : '';
 
 if ($mode != 'topten') {
-    // Cache the count for 5 minutes to avoid expensive COUNT queries
     $cacheKey = 'memberlist_count_' . md5($role . '_' . $username);
     $total_members = CACHE('bb_cache')->get($cacheKey);
 
@@ -154,14 +155,13 @@ if ($mode != 'topten') {
     generate_pagination($paginationurl, $total_members, config()->get('topics_per_page'), $start);
 }
 
-// Generate output
 template()->assign_vars([
     'PAGE_TITLE' => __('MEMBERLIST'),
     'S_MODE_SELECT' => $select_sort_mode,
     'S_ORDER_SELECT' => $select_sort_order,
     'S_ROLE_SELECT' => $select_sort_role,
-    'S_MODE_ACTION' => FORUM_PATH . "members?mode={$mode}&amp;order={$sort_order}&amp;role={$role}",
-    'S_USERNAME' => $username,
+    'S_MODE_ACTION' => FORUM_PATH . 'members?mode=' . urlencode($mode) . '&amp;order=' . urlencode($sort_order) . '&amp;role=' . urlencode($role),
+    'S_USERNAME' => htmlCHR($username),
 ]);
 
 print_page('memberlist.twig');

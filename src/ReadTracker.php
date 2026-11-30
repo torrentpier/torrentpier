@@ -96,10 +96,10 @@ class ReadTracker
         $topics = $this->getTopics();
         $forums = $this->getForums();
 
-        $t = $topics[$topicId] ?? 0;
-        $f = $forums[$forumId] ?? 0;
+        $t = (int)($topics[$topicId] ?? 0);
+        $f = (int)($forums[$forumId] ?? 0);
 
-        return max($t, $f, user()->data['user_lastvisit']);
+        return max($t, $f, (int)user()->data['user_lastvisit']);
     }
 
     /**
@@ -152,8 +152,26 @@ class ReadTracker
             default => throw new RuntimeException("ReadTracker::loadTracks(): invalid type '{$type}'"),
         };
 
-        $tracks = !empty($_COOKIE[$cookieName]) ? json_decode($_COOKIE[$cookieName], true) : false;
+        $raw = $_COOKIE[$cookieName] ?? '';
+        if (!\is_string($raw) || $raw === '') {
+            return [];
+        }
 
-        return $tracks ?: [];
+        $tracks = json_decode($raw, true);
+        if (!\is_array($tracks)) {
+            return [];
+        }
+
+        $sanitized = [];
+        foreach ($tracks as $k => $v) {
+            if (!\is_int($k) || $k <= 0) {
+                continue;
+            }
+            if (\is_int($v) || (\is_string($v) && ctype_digit($v))) {
+                $sanitized[$k] = (int)$v;
+            }
+        }
+
+        return $sanitized;
     }
 }

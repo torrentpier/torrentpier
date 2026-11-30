@@ -13,7 +13,7 @@ $topic_id = request()->getInt(POST_TOPIC_URL);
 $mode = request()->has('mode') ? request()->getString('mode') : '';
 $confirmed = request()->post->has('confirm');
 
-// Get new DL-status
+$dl_key = '';
 if ($mode == 'set_dl_status' || $mode == 'set_topics_dl_status') {
     if (request()->post->has('dl_set_will')) {
         $new_dl_status = DL_STATUS_WILL;
@@ -79,7 +79,7 @@ if ($mode == 'dl_delete' && $topic_id) {
 
         print_confirmation([
             'QUESTION' => __('DL_LIST_DEL_CONFIRM'),
-            'FORM_ACTION' => 'dl_list',
+            'FORM_ACTION' => DL_URL . $topic_id . '/list/',
             'HIDDEN_FIELDS' => build_hidden_fields($hidden_fields),
         ]);
     }
@@ -105,9 +105,10 @@ if ($mode == 'set_topics_dl_status') {
     $req_topics_ary[] = (int)$topic_id;
 }
 
-// Get existing topics
 if ($req_topics_sql = implode(',', $req_topics_ary)) {
-    $sql = 'SELECT topic_id FROM ' . BB_TOPICS . " WHERE topic_id IN({$req_topics_sql})";
+    $excluded_forums_csv = user()->get_excluded_forums(AUTH_READ);
+    $excluded_sql = $excluded_forums_csv ? " AND forum_id NOT IN({$excluded_forums_csv})" : '';
+    $sql = 'SELECT topic_id FROM ' . BB_TOPICS . " WHERE topic_id IN({$req_topics_sql}){$excluded_sql}";
 
     foreach (DB()->fetch_rowset($sql) as $row) {
         $topics_ary[] = $row['topic_id'];

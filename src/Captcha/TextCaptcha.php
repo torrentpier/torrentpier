@@ -35,7 +35,7 @@ class TextCaptcha implements CaptchaInterface
                 'lifetime' => 0,
                 'path' => '/',
                 'domain' => '',
-                'secure' => !empty($_SERVER['HTTPS']),
+                'secure' => request()->isSecure(),
                 'httponly' => true,
                 'samesite' => 'Lax',
             ]);
@@ -67,10 +67,13 @@ class TextCaptcha implements CaptchaInterface
     #[Override]
     public function check(): bool
     {
-        if (!request()->post->has('captcha_phrase') || !isset($_SESSION['phrase'])) {
+        $expected = $_SESSION['phrase'] ?? null;
+        unset($_SESSION['phrase']);
+
+        if (!request()->post->has('captcha_phrase') || !\is_string($expected) || $expected === '') {
             return false;
         }
 
-        return PhraseBuilder::comparePhrases($_SESSION['phrase'], request()->post->get('captcha_phrase'));
+        return PhraseBuilder::comparePhrases($expected, (string)request()->post->get('captcha_phrase'));
     }
 }

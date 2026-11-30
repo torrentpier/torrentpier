@@ -55,6 +55,10 @@ class PasskeyController
 
         switch ($mode) {
             case 'generate':
+                if (!IS_ADMIN && bf(userdata('user_opt'), 'user_opt', 'dis_passkey')) {
+                    return $this->error(__('NOT_AUTHORISED'));
+                }
+
                 if (empty($body['confirmed'])) {
                     return $this->promptConfirm(__('BT_GEN_PASSKEY_NEW'));
                 }

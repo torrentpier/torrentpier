@@ -56,6 +56,14 @@ class ManageGroupController
 
         switch ($mode) {
             case 'group_name':
+                $value = trim($value);
+                if ($value === '') {
+                    return $this->error(__('NO_GROUP_NAME'));
+                }
+                $value = htmlCHR($value, false, ENT_NOQUOTES);
+                $responseData['new_value'] = $value;
+                break;
+
             case 'group_signature':
             case 'group_description':
                 $value = htmlCHR($value, false, ENT_NOQUOTES);
@@ -63,7 +71,17 @@ class ManageGroupController
                 break;
 
             case 'release_group':
+                if (!\in_array($value, ['0', '1'], true)) {
+                    return $this->error(__('WRONG_INPUT'));
+                }
+                $responseData['new_value'] = $value;
+                break;
+
             case 'group_type':
+                if (!is_numeric($value) || !\in_array((int)$value, [GROUP_OPEN, GROUP_CLOSED, GROUP_HIDDEN], true)) {
+                    return $this->error(__('WRONG_INPUT'));
+                }
+                $value = (string)(int)$value;
                 $responseData['new_value'] = $value;
                 break;
 

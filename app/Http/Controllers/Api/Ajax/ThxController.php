@@ -51,11 +51,17 @@ class ThxController
             return $this->error(__('INVALID_TOPIC_ID'));
         }
 
-        $posterId = (int)($body['poster_id'] ?? 0);
-        if (!$posterId) {
-            return $this->error(__('NO_USER_ID_SPECIFIED'));
+        $topic = DB()->fetch_row('SELECT topic_id, forum_id, topic_poster FROM ' . BB_TOPICS . " WHERE topic_id = {$topicId} LIMIT 1");
+        if (!$topic) {
+            return $this->error(__('INVALID_TOPIC_ID_DB'));
         }
 
+        $isAuth = auth(AUTH_READ, (int)$topic['forum_id'], userdata());
+        if (empty($isAuth['auth_read'])) {
+            return $this->error(__('NOT_AUTHORISED'));
+        }
+
+        $posterId = (int)$topic['topic_poster'];
         $thanksCacheKey = 'topic_thanks_' . $topicId;
 
         return match ($mode) {
@@ -149,7 +155,7 @@ class ThxController
     {
         if (!$cachedThanks = CACHE('bb_cache')->get($thanksCacheKey)) {
             $cachedThanks = [];
-            $sql = DB()->fetch_rowset('SELECT u.username, u.user_rank, u.user_id, thx.* FROM ' . BB_THX . ' thx, ' . BB_USERS . " u WHERE thx.topic_id = $topicId AND thx.user_id = u.user_id");
+            $sql = DB()->fetch_rowset('SELECT u.username, u.user_rank, u.user_id, thx.* FROM ' . BB_THX . ' thx, ' . BB_USERS . " u WHERE thx.topic_id = $topicId AND thx.user_id = u.user_id ORDER BY thx.time ASC");
 
             foreach ($sql as $row) {
                 $cachedThanks[$row['user_id']] = [

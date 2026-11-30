@@ -15,9 +15,17 @@ if (!config()->get('mail.board_email_form')) {
 
 set_die_append_msg();
 
+if (!config()->get('mail.enabled')) {
+    bb_die(__('EMAILER_DISABLED'));
+}
+
 if (request()->query->has(POST_USERS_URL) || request()->post->has(POST_USERS_URL)) {
     $user_id = request()->query->has(POST_USERS_URL) ? request()->query->getInt(POST_USERS_URL) : request()->post->getInt(POST_USERS_URL);
 } else {
+    bb_die(__('NO_USER_SPECIFIED'));
+}
+
+if ($user_id <= 0) {
     bb_die(__('NO_USER_SPECIFIED'));
 }
 
@@ -27,19 +35,33 @@ if (IS_GUEST) {
 
 $errors = [];
 
-$sql = 'SELECT username, user_id, user_rank, user_email, user_lang
+$sql = 'SELECT username, user_id, user_rank, user_email, user_lang, user_active, user_opt
 	FROM ' . BB_USERS . "
 	WHERE user_id = {$user_id}
 ";
 
 if ($row = DB()->fetch_row($sql)) {
+    if (!$row['user_active'] && !IS_ADMIN) {
+        bb_die(__('USER_NOT_EXIST'));
+    }
+
+    if (!IS_ADMIN && !bf($row['user_opt'], 'user_opt', 'user_viewemail')) {
+        bb_die(__('NOT_AUTHORISED'), 403);
+    }
+
     $username = $row['username'];
     $user_email = $row['user_email'];
     $user_lang = $row['user_lang'];
 
     if (request()->post->has('submit')) {
-        $subject = trim(html_entity_decode(request()->post->get('subject')));
-        $message = trim(html_entity_decode(request()->post->get('message')));
+        $floodKey = 'email_flood_' . (int)userdata('user_id');
+        $floodInterval = max((int)config()->get('flood_interval'), 60);
+        if (!IS_AM && CACHE('bb_cache')->get($floodKey)) {
+            bb_die(__('FLOOD_ERROR'), 429);
+        }
+
+        $subject = trim(html_entity_decode((string)request()->post->get('subject', '')));
+        $message = trim(html_entity_decode((string)request()->post->get('message', '')));
 
         if (!$subject) {
             $errors[] = __('EMPTY_SUBJECT_EMAIL');
@@ -62,9 +84,14 @@ if ($row = DB()->fetch_row($sql)) {
                 'MESSAGE' => $message,
             ]);
 
-            $emailer->send();
+            if ($emailer->send()) {
+                if (!IS_AM) {
+                    CACHE('bb_cache')->set($floodKey, TIMENOW, $floodInterval);
+                }
+                bb_die(__('EMAIL_SENT'));
+            }
 
-            bb_die(__('EMAIL_SENT'));
+            bb_die(__('EMAILER_DISABLED'), 500);
         }
     }
 

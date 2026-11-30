@@ -30,7 +30,11 @@ class IPHelper extends Ip
             $ip = substr($ip, 1, -1);
         }
 
-        $packedAddress = inet_pton($ip);
+        $ip = self::decode($ip);
+        $packedAddress = @inet_pton($ip);
+        if ($packedAddress === false) {
+            return '';
+        }
         if (\strlen($packedAddress) === 4) {
             $mask = '255.255.255.0';
         } elseif ($ip === inet_ntop($packedAddress & inet_pton('::ffff:ffff:ffff'))) {
@@ -63,9 +67,8 @@ class IPHelper extends Ip
             return (string)$ip;
         }
 
-        // If it's numeric (long format), convert to string IP
-        if (is_numeric($ip)) {
-            $ipLong = (string)$ip;
+        $ipLong = (string)$ip;
+        if (ctype_digit($ipLong)) {
             $isIPv6 = bccomp($ipLong, '4294967295') === 1;
 
             return self::long2ip($ipLong, $isIPv6);

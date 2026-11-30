@@ -12,6 +12,8 @@ declare(strict_types=1);
 
 namespace TorrentPier\Spam;
 
+use Throwable;
+
 class SpamLogger
 {
     public function log(string $checkType, string $ip, string $email, string $username, SpamResult $result, ?int $userId = null): ?int
@@ -26,19 +28,23 @@ class SpamLogger
 
         $decisive = $result->getDecisiveProvider();
 
-        return (int)eloquent()->table('spam_log')->insertGetId([
-            'check_type' => $checkType,
-            'check_ip' => $ip,
-            'check_email' => $email,
-            'check_username' => $username,
-            'decision' => $result->getDecision()->name,
-            'provider_name' => $decisive?->providerName ?? '',
-            'reason' => $decisive?->reason ?? '',
-            'details' => json_encode($result->toArray(), JSON_UNESCAPED_UNICODE),
-            'total_time_ms' => (int)$result->getTotalTimeMs(),
-            'check_time' => TIMENOW,
-            'user_id' => $userId,
-        ]);
+        try {
+            return (int)eloquent()->table('spam_log')->insertGetId([
+                'check_type' => mb_substr($checkType, 0, 20, 'UTF-8'),
+                'check_ip' => mb_substr($ip, 0, 45, 'UTF-8'),
+                'check_email' => mb_substr($email, 0, 255, 'UTF-8'),
+                'check_username' => mb_substr($username, 0, 255, 'UTF-8'),
+                'decision' => mb_substr($result->getDecision()->name, 0, 20, 'UTF-8'),
+                'provider_name' => mb_substr($decisive?->providerName ?? '', 0, 100, 'UTF-8'),
+                'reason' => mb_substr($decisive?->reason ?? '', 0, 500, 'UTF-8'),
+                'details' => json_encode($result->toArray(), JSON_UNESCAPED_UNICODE),
+                'total_time_ms' => max(0, (int)$result->getTotalTimeMs()),
+                'check_time' => TIMENOW,
+                'user_id' => ($userId !== null && $userId > 0) ? $userId : null,
+            ]);
+        } catch (Throwable) {
+            return null;
+        }
     }
 
     public function linkPost(int $logId, int $postId): void

@@ -86,8 +86,21 @@ class HttpKernel
      */
     protected function loadRoutesFromConfig(Router $router): void
     {
-        foreach ($this->app->getRoutingConfig() as $path) {
-            if (file_exists($path)) {
+        $routing = $this->app->getRoutingConfig();
+        $order = ['tracker', 'admin', 'api', 'web'];
+
+        foreach ($order as $key) {
+            $path = $routing[$key] ?? null;
+            if (\is_string($path) && file_exists($path)) {
+                (require $path)($router);
+            }
+        }
+
+        foreach ($routing as $key => $path) {
+            if ($key === 'commands' || \in_array($key, $order, true)) {
+                continue;
+            }
+            if (\is_string($path) && file_exists($path)) {
                 (require $path)($router);
             }
         }

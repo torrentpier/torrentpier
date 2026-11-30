@@ -86,12 +86,21 @@ class TotpService
     {
         $totp = $this->createTotp($secret);
         $period = $totp->getPeriod();
-        $window = (int)$this->config->get('auth.two_factor.window');
+        $window = max(0, (int)$this->config->get('auth.two_factor.window'));
 
-        // OTPHP requires leeway < period; use (window * period - 1) for ±N step tolerance
-        $leeway = $window > 0 ? ($window * $period - 1) : 0;
-
-        $isValid = $totp->verify($code, null, $leeway > 0 ? $leeway : null);
+        $isValid = false;
+        if ($window === 0) {
+            $isValid = $totp->verify($code);
+        } else {
+            $now = $this->clock->now()->getTimestamp();
+            for ($offset = -$window; $offset <= $window; $offset++) {
+                $ts = $now + ($offset * $period);
+                if ($ts >= 0 && $totp->verify($code, $ts)) {
+                    $isValid = true;
+                    break;
+                }
+            }
+        }
 
         if ($isValid && $userId > 0) {
             $codeHash = hash('sha256', $code);
@@ -101,8 +110,7 @@ class TotpService
                 return false;
             }
 
-            // Cache for the full window span so codes valid across steps can't be replayed
-            CACHE('bb_cache')->set($cacheKey, 1, $period * ($window + 1));
+            CACHE('bb_cache')->set($cacheKey, 1, $period * (2 * $window + 1));
         }
 
         return $isValid;

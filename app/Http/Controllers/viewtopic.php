@@ -267,7 +267,7 @@ if (config()->get('mail.notifications.topic_notify')) {
     if (!IS_GUEST) {
         $can_watch_topic = true;
 
-        if ($t_data['notify_status'] == TOPIC_WATCH_NOTIFIED) {
+        if ($t_data['notify_status'] !== null) {
             $is_watching_topic = true;
             if (request()->query->has('unwatch')) {
                 if (request()->query->get('unwatch') == 'topic') {
@@ -277,7 +277,7 @@ if (config()->get('mail.notifications.topic_notify')) {
                 set_die_append_msg($forum_id, $topic_id);
                 bb_die(__('NO_LONGER_WATCHING'));
             }
-        } elseif ($t_data['notify_status'] == TOPIC_WATCH_UNNOTIFIED) {
+        } else {
             if (request()->query->has('watch')) {
                 if (request()->query->get('watch') == 'topic') {
                     DB()->query('
@@ -693,7 +693,7 @@ for ($i = 0; $i < $total_posts; $i++) {
 
     $user_sig = (config()->get('allow_sig') && !user()->opt_js['h_sig'] && $postrow[$i]['user_sig'] && !$poster_display_as_anonymous) ? $postrow[$i]['user_sig'] : '';
 
-    if (bf($postrow[$i]['user_opt'], 'user_opt', 'dis_sig')) {
+    if (!$poster_display_as_anonymous && bf($postrow[$i]['user_opt'], 'user_opt', 'dis_sig')) {
         $user_sig = __('SIGNATURE_DISABLE');
     } elseif ($user_sig) {
         $user_sig = bbcode()->toHtml($user_sig);
@@ -806,7 +806,7 @@ for ($i = 0; $i < $total_posts; $i++) {
         'DELETE' => $delpost_btn,
         'IP' => $ip_btn,
 
-        'POSTER_BIRTHDAY' => user_birthday_icon($poster_birthday, $postrow[$i]['user_id']),
+        'POSTER_BIRTHDAY' => $poster_display_as_anonymous ? '' : user_birthday_icon($poster_birthday, $postrow[$i]['user_id']),
 
         'MC_COMMENT' => $mc_type ? bbcode()->toHtml($mc_comment) : '',
         'MC_BBCODE' => $mc_type ? $mc_comment : '',
@@ -821,7 +821,7 @@ for ($i = 0; $i < $total_posts; $i++) {
         'RG_FIND_URL' => FORUM_PATH . 'tracker?srg=' . $rg_id,
         'RG_SIG' => $rg_signature,
         'RG_SIG_ATTACH' => $postrow[$i]['attach_rg_sig'],
-        'IS_BANNED' => (bool)getBanInfo((int)$poster_id),
+        'IS_BANNED' => $poster_display_as_anonymous ? false : (bool)getBanInfo((int)$poster_id),
     ];
 
     $postrowList[] = $postrowItem;

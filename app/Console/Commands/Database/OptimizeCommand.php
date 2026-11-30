@@ -10,6 +10,7 @@
 
 namespace TorrentPier\Console\Commands\Database;
 
+use PDO;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
@@ -100,7 +101,17 @@ class OptimizeCommand extends Command
 
         // Get tables to optimize
         if ($specificTables !== null) {
-            $tables = array_map('trim', explode(',', $specificTables));
+            $tables = array_values(array_filter(
+                array_map('trim', explode(',', $specificTables)),
+                static fn (string $table): bool => $table !== '',
+            ));
+            foreach ($tables as $table) {
+                if (preg_match('/^[a-zA-Z_][a-zA-Z0-9_]*$/', $table) !== 1) {
+                    $this->error("Invalid table name: {$table}");
+
+                    return self::FAILURE;
+                }
+            }
         } else {
             $tables = $this->getTorrentPierTables();
         }
@@ -251,14 +262,14 @@ class OptimizeCommand extends Command
     private function getTableSizes(array $tables): array
     {
         $sizes = [];
-        $database = $this->database->selected_db;
+        $this->database->init();
+        $stmt = $this->database->connection->getPdo()->prepare(
+            'SELECT DATA_LENGTH + INDEX_LENGTH AS size FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?',
+        );
 
         foreach ($tables as $table) {
-            $row = $this->database->fetch_row("
-                SELECT DATA_LENGTH + INDEX_LENGTH as size
-                FROM information_schema.TABLES
-                WHERE TABLE_SCHEMA = '{$database}' AND TABLE_NAME = '{$table}'
-            ");
+            $stmt->execute([$table]);
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
             $sizes[$table] = (int)($row['size'] ?? 0);
         }
 

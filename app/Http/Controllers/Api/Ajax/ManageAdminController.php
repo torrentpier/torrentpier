@@ -226,7 +226,7 @@ class ManageAdminController
         $numwant = 10;
         $n = 1;
         foreach (\array_slice($clientsPercentage, 0, $numwant) as $client => $value) {
-            $clientList .= "$n. " . get_user_torrent_client($client) . " $value<br/>";
+            $clientList .= "$n. " . get_user_torrent_client(htmlCHR((string)$client)) . " $value<br/>";
             $n++;
         }
 

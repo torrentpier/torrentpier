@@ -522,9 +522,15 @@ if ($post_mode) {
         }
         if ($my_posts) {
             $SQL['WHERE'][] = 'p.poster_id = ' . $params->val('poster_id');
+            if (!IS_AM && (int)$params->val('poster_id') !== (int)$user_id) {
+                $SQL['WHERE'][] = 'p.post_anonymous = 0';
+            }
         }
         if ($my_topics) {
             $SQL['WHERE'][] = 't.topic_poster = ' . $params->val('poster_id');
+            if (!IS_AM && (int)$params->val('poster_id') !== (int)$user_id) {
+                $SQL['WHERE'][] = 'NOT EXISTS (SELECT 1 FROM ' . BB_POSTS . ' pa WHERE pa.post_id = t.topic_first_post_id AND pa.post_anonymous = 1)';
+            }
         }
 
         if ($text_match_sql) {
@@ -733,6 +739,9 @@ else {
         }
         if ($my_posts) {
             $SQL['WHERE'][] = 'p.poster_id = ' . $params->val('poster_id');
+            if (!IS_AM && (int)$params->val('poster_id') !== (int)$user_id) {
+                $SQL['WHERE'][] = 'p.post_anonymous = 0';
+            }
         }
         if ($my_posts && user()->id == $params->val('poster_id')) {
             $SQL['WHERE'][] = 'p.user_post = 1';
@@ -749,6 +758,9 @@ else {
         }
         if ($my_topics) {
             $SQL['WHERE'][] = 't.topic_poster = ' . $params->val('poster_id');
+            if (!IS_AM && (int)$params->val('poster_id') !== (int)$user_id) {
+                $SQL['WHERE'][] = 'NOT EXISTS (SELECT 1 FROM ' . BB_POSTS . ' pa WHERE pa.post_id = t.topic_first_post_id AND pa.post_anonymous = 1)';
+            }
         }
 
         if ($text_match_sql) {
@@ -766,10 +778,15 @@ else {
         }
 
         if ($join_dl) {
+            $dl_uid = (int)$params->val('dl_user_id');
+            if ($dl_uid !== (int)$user_id && !IS_AM) {
+                $dl_user = get_userdata($dl_uid);
+                if (!$dl_user || bf($dl_user['user_opt'], 'user_opt', 'user_dls')) {
+                    bb_die(__('NOT_AUTHORISED'), 403);
+                }
+            }
             $SQL['FROM'][] = $dl_stat_tbl;
-        }
-        if ($join_dl) {
-            $SQL['WHERE'][] = 'dl.topic_id = t.topic_id AND dl.user_id = ' . $params->val('dl_user_id') . " AND dl.user_status IN({$dl_status_csv})";
+            $SQL['WHERE'][] = "dl.topic_id = t.topic_id AND dl.user_id = {$dl_uid} AND dl.user_status IN({$dl_status_csv})";
         }
 
         if (!$SQL['WHERE']) {
@@ -924,7 +941,7 @@ if ($items_display) {
         'DISPLAY_AS_POSTS' => $post_mode,
 
         'DL_CONTROLS' => ($dl_search && $params->val('dl_user_id') == $user_id),
-        'DL_ACTION' => 'dl_list.php',
+        'DL_ACTION' => DL_URL . '0/list/',
         'MY_POSTS' => (!$post_mode && $my_posts && user()->id == $params->val('poster_id')),
     ]);
 
@@ -1042,7 +1059,8 @@ function username_search($search_match)
         }
     }
 
-    $input_name = request()->has('input_name') ? htmlCHR(request()->get('input_name')) : 'username';
+    $raw_input_name = request()->getString('input_name', 'username');
+    $input_name = preg_match('/^[a-zA-Z0-9_]+$/', $raw_input_name) ? $raw_input_name : 'username';
 
     template()->assign_vars([
         'TPL_SEARCH_USERNAME' => true,

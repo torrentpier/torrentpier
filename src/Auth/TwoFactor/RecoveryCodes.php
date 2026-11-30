@@ -12,6 +12,7 @@ declare(strict_types=1);
 
 namespace TorrentPier\Auth\TwoFactor;
 
+use Illuminate\Database\Capsule\Manager;
 use Random\RandomException;
 use TorrentPier\Config;
 
@@ -88,14 +89,48 @@ class RecoveryCodes
      */
     public function consume(int $userId, int $codeIndex, array $currentCodes): ?array
     {
+        $db = eloquent();
+        if ($db instanceof Manager) {
+            return $db->getConnection()->transaction(function () use ($db, $userId, $codeIndex, $currentCodes): ?array {
+                $row = $db->table('users')
+                    ->where('user_id', $userId)
+                    ->lockForUpdate()
+                    ->first(['totp_recovery_codes']);
+
+                $storedCodes = $row && \is_string($row->totp_recovery_codes)
+                    ? (json_decode($row->totp_recovery_codes, true) ?: [])
+                    : $currentCodes;
+
+                $targetHash = $currentCodes[$codeIndex] ?? null;
+                if ($targetHash !== null) {
+                    $matchedIdx = array_search($targetHash, $storedCodes, true);
+                    if ($matchedIdx === false) {
+                        return null;
+                    }
+                    array_splice($storedCodes, (int)$matchedIdx, 1);
+                } else {
+                    array_splice($storedCodes, $codeIndex, 1);
+                }
+
+                if (empty($storedCodes)) {
+                    return $this->regenerateForUser($userId);
+                }
+
+                $db->table('users')
+                    ->where('user_id', $userId)
+                    ->update(['totp_recovery_codes' => json_encode($storedCodes)]);
+
+                return null;
+            });
+        }
+
         array_splice($currentCodes, $codeIndex, 1);
 
         if (empty($currentCodes)) {
-            // Auto-regenerate when all codes consumed
             return $this->regenerateForUser($userId);
         }
 
-        eloquent()->table('users')
+        $db->table('users')
             ->where('user_id', $userId)
             ->update(['totp_recovery_codes' => json_encode($currentCodes)]);
 

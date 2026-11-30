@@ -353,7 +353,7 @@ function initSpoilers(context) {
     var name = $.trim(this.title) || '' + bbl['spoiler_head'] + '';
     var no_sp_open = ($.trim($sp_body.data('no-sp-open')) === "true") ? ' ignore-sp-open' : '';
     this.title = '';
-    var $sp_head = $('<div class="sp-head folded clickable' + no_sp_open + '">' + name + '</div>');
+    var $sp_head = $('<div class="sp-head folded clickable' + no_sp_open + '"></div>').text(name);
     $sp_head.insertBefore($sp_body).click(function (e) {
       if (!$sp_body.hasClass('inited')) {
         initPostImages($sp_body);
@@ -389,7 +389,7 @@ function fixPostImage($img) {
   var banned_image_hosts = /imagebanana|hidebehind/i;
   var src = $img[0].src;
   if (src.match(banned_image_hosts)) {
-    $img.wrap('<a href="' + this.src + '" target="_blank"></a>').attr({
+    $img.wrap($('<a></a>').attr({href: src, target: '_blank'})).attr({
       src: "" + bb_url + "assets/images/smiles/tr_oops.gif", title: "" + bbl['scr_rules'] + ""
     });
   }
@@ -397,32 +397,42 @@ function fixPostImage($img) {
 }
 
 function initMedia(context) {
-  var apostLink = $('a.postLink', context);
-  for (var i = 0; i < apostLink.length; i++) {
-    var link = apostLink[i];
+  $('a.postLink', context).each(function () {
+    var link = this;
     if (typeof link.href !== 'string') {
-      continue;
+      return;
     }
-    if (/^https?:\/\/(?:www\.youtube\.com\/watch\?(?:.*&)?v=([a-z0-9\-_]+).*|youtu\.be\/.+)/i.test(link.href)) {
-      var a = document.createElement('span');
-      a.className = 'YTLink';
-      a.innerHTML = '<span title="' + bbl['play_on'] + '" class="YTLinkButton">&#9658;</span>';
-      window.addEvent(a, 'click', function (e) {
-        var vhref = e.target.nextSibling.href.replace(/^(?:https?:\/\/www\.youtube\.com\/watch\?(?:.*&)?v=([a-z0-9\-_]+).*|https?:\/\/youtu\.be\/)/i, "https://www.youtube.com/embed/$1");
-        var text = e.target.nextSibling.innerText !== "" ? e.target.nextSibling.innerText : e.target.nextSibling.href;
-        $('#Panel_youtube').remove();
-        ypanel('youtube', {
-          title: '<b>' + text + '</b>',
-          resizing: 0,
-          width: 862,
-          height: 550,
-          content: '<iframe width="853" height="493" frameborder="0" allowfullscreen="" src="' + vhref + '?wmode=opaque"></iframe>'
-        });
+    var match = link.href.match(/^https?:\/\/(?:(?:www\.)?youtube\.com\/watch\?(?:[^#]*&)?v=([A-Za-z0-9_-]+)(?:[&#].*)?|youtu\.be\/([A-Za-z0-9_-]+)(?:[?#].*)?)$/i);
+    if (!match) {
+      return;
+    }
+    var videoId = match[1] || match[2];
+    if (!/^[A-Za-z0-9_-]+$/.test(videoId)) {
+      return;
+    }
+    var a = document.createElement('span');
+    a.className = 'YTLink';
+    var btn = document.createElement('span');
+    btn.title = bbl['play_on'];
+    btn.className = 'YTLinkButton';
+    btn.innerHTML = '&#9658;';
+    window.addEvent(btn, 'click', function () {
+      var vhref = 'https://www.youtube.com/embed/' + encodeURIComponent(videoId) + '?wmode=opaque';
+      var rawText = $.trim(link.textContent || link.innerText || '') || link.href;
+      var safeTitle = $('<b></b>').text(rawText).prop('outerHTML');
+      $('#Panel_youtube').remove();
+      ypanel('youtube', {
+        title: safeTitle,
+        resizing: 0,
+        width: 862,
+        height: 550,
+        content: '<iframe width="853" height="493" frameborder="0" allowfullscreen="" src="' + vhref + '"></iframe>'
       });
-      link.parentNode.insertBefore(a, link);
-      a.appendChild(link);
-    }
-  }
+    });
+    a.appendChild(btn);
+    link.parentNode.insertBefore(a, link);
+    a.appendChild(link);
+  });
 }
 
 $(document).ready(function () {

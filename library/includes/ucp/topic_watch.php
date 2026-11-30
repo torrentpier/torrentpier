@@ -16,11 +16,14 @@ if (!config()->get('mail.notifications.topic_notify')) {
 page_cfg('use_tablesorter', true);
 page_cfg('include_bbcode_js', true);
 
-$user_id = userdata('user_id');
+$user_id = (int)userdata('user_id');
+$is_other_user = false;
 if (request()->query->has(POST_USERS_URL)) {
-    if (get_username(request()->query->get(POST_USERS_URL))) {
-        if (request()->query->get(POST_USERS_URL) == userdata('user_id') || IS_ADMIN) {
-            $user_id = DB()->escape(request()->query->get(POST_USERS_URL));
+    $req_user_id = request()->query->getInt(POST_USERS_URL);
+    if ($req_user_id > 0 && get_username($req_user_id)) {
+        if ($req_user_id === (int)userdata('user_id') || IS_ADMIN) {
+            $user_id = $req_user_id;
+            $is_other_user = ($user_id !== (int)userdata('user_id'));
         } else {
             bb_die(__('NOT_AUTHORISED'));
         }
@@ -32,14 +35,23 @@ $start = abs(request()->query->getInt('start'));
 $per_page = config()->get('topics_per_page');
 
 if (request()->post->has('topic_id_list')) {
-    $topic_ids = implode(',', array_map('intval', request()->getArray('topic_id_list')));
-    $sql = 'DELETE FROM ' . BB_TOPICS_WATCH . '  WHERE topic_id IN(' . $topic_ids . ") AND user_id = {$user_id}";
-    if (!($result = DB()->sql_query($sql))) {
-        bb_die('Could not delete topic watch information #1');
+    $topic_ids_ary = array_values(array_filter(array_map('intval', request()->getArray('topic_id_list')), static fn (int $id): bool => $id > 0));
+    if ($topic_ids_ary) {
+        $topic_ids = implode(',', $topic_ids_ary);
+        $sql = 'DELETE FROM ' . BB_TOPICS_WATCH . '  WHERE topic_id IN(' . $topic_ids . ") AND user_id = {$user_id}";
+        if (!($result = DB()->sql_query($sql))) {
+            bb_die('Could not delete topic watch information #1');
+        }
     }
 }
 
-$sql = 'SELECT COUNT(topic_id) as watch_count FROM ' . BB_TOPICS_WATCH . " WHERE user_id = {$user_id}";
+$excluded_forums_csv = user()->get_excluded_forums(AUTH_VIEW);
+$not_auth_forums_sql = $excluded_forums_csv ? " AND t.forum_id NOT IN({$excluded_forums_csv})" : '';
+
+$sql = 'SELECT COUNT(w.topic_id) as watch_count
+	FROM ' . BB_TOPICS_WATCH . ' w
+	INNER JOIN ' . BB_TOPICS . " t ON (t.topic_id = w.topic_id)
+	WHERE w.user_id = {$user_id}{$not_auth_forums_sql}";
 if (!($result = DB()->sql_query($sql))) {
     bb_die('Could not obtain watch topic information #2');
 }
@@ -59,7 +71,7 @@ if ($watch_count > 0) {
 		AND p.poster_id = u2.user_id
 		AND p_first.post_id = t.topic_first_post_id
 		AND t.topic_poster = u.user_id
-		AND w.user_id = {$user_id}
+		AND w.user_id = {$user_id}{$not_auth_forums_sql}
 	ORDER BY t.topic_last_post_time DESC
 	LIMIT {$start}, {$per_page}";
     if (!($result = DB()->sql_query($sql))) {
@@ -71,6 +83,8 @@ if ($watch_count > 0) {
     $matches = '';
     $pagination = '';
     $pageNumber = '';
+
+    $watchlist_url = $is_other_user ? WATCHLIST_URL . '?' . POST_USERS_URL . "={$user_id}" : WATCHLIST_URL;
 
     if ($watch) {
         for ($i = 0, $iMax = count($watch); $i < $iMax; $i++) {
@@ -131,19 +145,19 @@ if ($watch_count > 0) {
         }
 
         $matches = (count($watch) == 1) ? sprintf(__('FOUND_SEARCH_MATCH'), count($watch)) : sprintf(__('FOUND_SEARCH_MATCHES'), count($watch));
-        $pagination = generate_pagination(WATCHLIST_URL, $watch_count, $per_page, $start);
+        $pagination = generate_pagination($watchlist_url, $watch_count, $per_page, $start);
         $pageNumber = sprintf(__('PAGE_OF'), (floor($start / $per_page) + 1), ceil($watch_count / $per_page));
     }
     DB()->sql_freeresult($result);
 
     print_page('usercp_topic_watch.twig', variables: [
         'PAGE_TITLE' => __('WATCHED_TOPICS'),
-        'S_FORM_ACTION' => WATCHLIST_URL,
+        'S_FORM_ACTION' => $watchlist_url,
         'WATCH_LIST' => $watchList,
         'MATCHES' => $matches,
         'PAGINATION' => $pagination,
         'PAGE_NUMBER' => $pageNumber,
-        'U_PER_PAGE' => WATCHLIST_URL,
+        'U_PER_PAGE' => $watchlist_url,
         'PER_PAGE' => $per_page,
     ]);
 } else {

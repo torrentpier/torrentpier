@@ -18,8 +18,8 @@ if (!empty($setmodules)) {
 
 $mode = request()->query->get('mode', '');
 $job_id = request()->query->getInt('id');
-$submit = request()->post->has('submit');
-$jobs = request()->post->has('select') ? implode(',', request()->getArray('select')) : '';
+$submit = request()->isPost() && request()->post->has('submit');
+$jobs = request()->post->has('select') ? get_id_csv(array_filter(get_id_ary(request()->getArray('select')), static fn (int $id): bool => $id > 0)) : '';
 $cron_action = request()->post->get('cron_action', '');
 
 // Route GETs with no mode (or run without an id) straight to the list. POST
@@ -50,14 +50,14 @@ foreach ($sql as $row) {
 
     $new[$config_name] = request()->post->get($config_name, $default_config[$config_name]);
 
-    if (request()->post->has('submit') && $row['config_value'] != $new[$config_name]) {
+    if ($submit && $row['config_value'] != $new[$config_name]) {
         bb_update_config([$config_name => $new[$config_name]]);
     }
 }
 
 template()->assign_vars([
     'CRON_ENABLED' => TorrentPier\Helpers\CronHelper::isEnabled(),
-    'CRON_CHECK_INTERVAL' => $new['cron_check_interval'],
+    'CRON_CHECK_INTERVAL' => htmlCHR((string)$new['cron_check_interval']),
 ]);
 
 switch ($mode) {
@@ -88,8 +88,8 @@ switch ($mode) {
                 'JOB_ID' => $i + 1,
                 'CRON_ID' => $row['cron_id'],
                 'CRON_ACTIVE' => $row['cron_active'] ? '<img src="/assets/images/icon_run.gif" alt="' . __('YES') . '" />' : '<img src="/assets/images/icon_delete.gif" alt="' . __('NO') . '" />',
-                'CRON_TITLE' => $row['cron_title'],
-                'CRON_SCRIPT' => $row['cron_script'],
+                'CRON_TITLE' => htmlCHR((string)$row['cron_title']),
+                'CRON_SCRIPT' => htmlCHR((string)$row['cron_script']),
                 'SCHEDULE' => $row['schedule'] ? __('SCHEDULE')[$row['schedule']] : '<b class="leech">' . __('NOSELECT') . '</b>',
                 'RUN_DAY' => $row['run_day'],
                 'LAST_RUN' => $row['last_run'],
@@ -132,21 +132,21 @@ switch ($mode) {
         }
 
         template()->assign_vars([
-            'CRON_ID' => $row['cron_id'],
-            'CRON_ACTIVE' => $row['cron_active'],
-            'CRON_TITLE' => $row['cron_title'],
-            'CRON_SCRIPT' => $row['cron_script'],
+            'CRON_ID' => (int)$row['cron_id'],
+            'CRON_ACTIVE' => (int)$row['cron_active'],
+            'CRON_TITLE' => htmlCHR((string)$row['cron_title']),
+            'CRON_SCRIPT' => htmlCHR((string)$row['cron_script']),
             'RUN_DAY' => $row['run_day'],
-            'RUN_TIME' => $row['run_time']?->format('%H:%I:%S') ?? '',
-            'RUN_ORDER' => $row['run_order'],
-            'LAST_RUN' => $row['last_run'],
-            'NEXT_RUN' => $row['next_run'],
-            'RUN_INTERVAL' => $row['run_interval']?->format('%H:%I:%S') ?? '',
-            'LOG_ENABLED' => $row['log_enabled'],
-            'LOG_FILE' => $row['log_file'],
-            'LOG_SQL_QUERIES' => $row['log_sql_queries'],
-            'DISABLE_BOARD' => $row['disable_board'],
-            'RUN_COUNTER' => $row['run_counter'],
+            'RUN_TIME' => htmlCHR((string)($row['run_time']?->format('%H:%I:%S') ?? '')),
+            'RUN_ORDER' => (int)$row['run_order'],
+            'LAST_RUN' => htmlCHR((string)$row['last_run']),
+            'NEXT_RUN' => htmlCHR((string)$row['next_run']),
+            'RUN_INTERVAL' => htmlCHR((string)($row['run_interval']?->format('%H:%I:%S') ?? '')),
+            'LOG_ENABLED' => (int)$row['log_enabled'],
+            'LOG_FILE' => htmlCHR((string)$row['log_file']),
+            'LOG_SQL_QUERIES' => (int)$row['log_sql_queries'],
+            'DISABLE_BOARD' => (int)$row['disable_board'],
+            'RUN_COUNTER' => (int)$row['run_counter'],
         ]);
 
         $run_day = [__('DAY') => 0];
@@ -227,7 +227,7 @@ if ($submit) {
         } elseif ($mode2 == 'add') {
             TorrentPier\Legacy\Admin\Cron::insert_cron_job(request()->post->all());
         } else {
-            bb_die("Invalid mode: {$mode2}", 400);
+            bb_die('Invalid mode: ' . htmlCHR((string)$mode2), 400);
         }
 
         redirect('admin/' . basename(__FILE__) . '?mode=list');

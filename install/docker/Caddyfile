@@ -19,16 +19,25 @@
     # Redirect /index.php to /
     @indexphp {
         path /index.php
-        not query *
+        expression "{query} == ''"
     }
     redir @indexphp / 301
 
     # Redirect *.php to clean URLs (301 for SEO)
     # Example: /viewtopic.php?t=123 -> /viewtopic?t=123
+    @phpfiles_query {
+        path_regexp php ^/(.+)\.php$
+        not path /index.php /admin/* /bt/*
+        expression "{query} != ''"
+    }
+    redir @phpfiles_query /{re.php.1}?{query} 301
+
     @phpfiles {
         path_regexp php ^/(.+)\.php$
+        not path /index.php /admin/* /bt/*
+        expression "{query} == ''"
     }
-    redir @phpfiles /{re.php.1}{query} 301
+    redir @phpfiles /{re.php.1} 301
 
     # ==========================================================
     # Static files
@@ -52,8 +61,6 @@
     # ==========================================================
 
     php_server
-    try_files {path} {path}/ /index.php?{query}
-    file_server
 
     log {
         output stdout

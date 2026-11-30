@@ -32,6 +32,7 @@ while (true) {
         $sql = DB()->fetch_rowset('SELECT user_id FROM ' . BB_USERS . '
 			WHERE user_level   = 0
 			AND user_posts     = 0
+			AND user_lastvisit > 0
 			AND user_lastvisit <= ' . (TIMENOW - 86400 * $not_active_days) . '
 			AND user_id        NOT IN(' . EXCLUDED_USERS . ")
 			LIMIT {$users_per_cycle}");
@@ -41,11 +42,11 @@ while (true) {
         }
     }
 
-    if ($prune_users = $not_activated_users + $not_active_users) {
+    if ($prune_users = array_values(array_unique(array_merge($not_activated_users, $not_active_users)))) {
         TorrentPier\Legacy\Admin\Common::user_delete($prune_users);
     }
 
-    if (count($prune_users) < $users_per_cycle) {
+    if (count($not_activated_users) < $users_per_cycle && count($not_active_users) < $users_per_cycle) {
         break;
     }
 }

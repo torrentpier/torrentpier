@@ -39,8 +39,12 @@ class ChangeUserOptController
 
         $userId = (int)($body['user_id'] ?? 0);
 
+        if (!isset($body['user_opt']) || !\is_string($body['user_opt'])) {
+            return $this->error('invalid new_opt');
+        }
+
         try {
-            $newOpt = json_decode($body['user_opt'] ?? '', true, 512, JSON_THROW_ON_ERROR);
+            $newOpt = json_decode($body['user_opt'], true, 512, JSON_THROW_ON_ERROR);
         } catch (JsonException) {
             return $this->error('invalid new_opt');
         }

@@ -49,7 +49,7 @@ class CacheServiceProvider extends ServiceProvider
             /** @var UnifiedCacheSystem $cacheSystem */
             $cacheSystem = $app->make(UnifiedCacheSystem::class);
 
-            return $cacheSystem->getDatastore($config->get('datastore_type', 'file'));
+            return $cacheSystem->getDatastore($config->get('cache.datastore_type', 'file'));
         });
 
         // Factory for getting cache managers by name

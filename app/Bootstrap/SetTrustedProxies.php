@@ -12,6 +12,7 @@ declare(strict_types=1);
 
 namespace App\Bootstrap;
 
+use Symfony\Component\HttpFoundation\IpUtils;
 use TorrentPier\Application;
 
 /**
@@ -23,25 +24,11 @@ use TorrentPier\Application;
 class SetTrustedProxies
 {
     /**
-     * Trusted proxy IPs (empty = trust all proxies)
-     *
      * @var array<string>
      */
-    private array $trustedProxies = [];
-
-    /**
-     * CDN/Proxy headers to check for client IP
-     *
-     * @var array<string>
-     */
-    private array $allowedCDNHeaders = [
-        'HTTP_CF_CONNECTING_IP',      // Cloudflare
-        'HTTP_FASTLY_CLIENT_IP',      // Fastly
-        'HTTP_X_REAL_IP',             // Nginx
-        'HTTP_X_FORWARDED_FOR',       // Standard proxy header
-        // 'HTTP_TRUE_CLIENT_IP',     // Akamai
-        // 'HTTP_X_CLIENT_IP',        // Custom proxy
-        // 'HTTP_INCAP_CLIENT_IP',    // Incapsula
+    private array $defaultProxyHeaders = [
+        'HTTP_X_FORWARDED_FOR',
+        'HTTP_X_REAL_IP',
     ];
 
     /**
@@ -49,48 +36,107 @@ class SetTrustedProxies
      */
     public function bootstrap(Application $app): void
     {
-        // Set defaults for missing $_SERVER values (CLI or malformed requests)
         $_SERVER['REMOTE_ADDR'] ??= '127.0.0.1';
         $_SERVER['HTTP_USER_AGENT'] ??= '';
         $_SERVER['HTTP_REFERER'] ??= '';
         $_SERVER['SERVER_NAME'] ??= getenv('SERVER_NAME') ?: '';
         $_SERVER['SERVER_ADDR'] ??= getenv('SERVER_ADDR') ?: '';
 
-        // Skip proxy detection in CLI mode
         if (PHP_SAPI === 'cli' || PHP_SAPI === 'phpdbg') {
             return;
         }
 
-        // Check if we should trust this proxy
-        if (!empty($this->trustedProxies) && !\in_array($_SERVER['REMOTE_ADDR'], $this->trustedProxies, true)) {
-            return;
-        }
+        $trustedProxiesEnv = $_ENV['TRUSTED_PROXIES'] ?? getenv('TRUSTED_PROXIES');
+        $trustedHeaderEnv = $_ENV['TRUSTED_PROXY_HEADER'] ?? getenv('TRUSTED_PROXY_HEADER');
 
-        // Extract client IP from CDN/proxy headers
-        foreach ($this->allowedCDNHeaders as $header) {
-            if (!isset($_SERVER[$header])) {
-                continue;
-            }
+        $resolvedIp = $this->resolveClientIp(
+            $_SERVER,
+            \is_string($trustedProxiesEnv) ? $trustedProxiesEnv : '',
+            \is_string($trustedHeaderEnv) ? $trustedHeaderEnv : '',
+        );
 
-            $clientIP = $this->extractClientIP($_SERVER[$header], $header);
-
-            if ($this->isValidPublicIP($clientIP)) {
-                $_SERVER['REMOTE_ADDR'] = $clientIP;
-                break;
-            }
+        if ($resolvedIp !== null) {
+            $_SERVER['REMOTE_ADDR'] = $resolvedIp;
         }
     }
 
-    /**
-     * Extract client IP from header value
-     */
-    private function extractClientIP(string $headerValue, string $headerName): string
+    public function resolveClientIp(array $server, string $trustedProxiesEnv, string $trustedHeaderEnv = ''): ?string
     {
-        // X-Forwarded-For may contain multiple IPs: client, proxy1, proxy2, ...
-        if ($headerName === 'HTTP_X_FORWARDED_FOR') {
-            $ips = explode(',', $headerValue);
+        $trustedProxies = $this->parseList($trustedProxiesEnv);
+        if ($trustedProxies === []) {
+            return null;
+        }
 
-            return trim($ips[0]);
+        $remoteAddr = \is_string($server['REMOTE_ADDR'] ?? null) ? trim($server['REMOTE_ADDR']) : '';
+        if ($remoteAddr === '' || !IpUtils::checkIp($remoteAddr, $trustedProxies)) {
+            return null;
+        }
+
+        $headers = $this->resolveHeaders($trustedHeaderEnv);
+
+        foreach ($headers as $header) {
+            if (!isset($server[$header]) || !\is_string($server[$header])) {
+                continue;
+            }
+
+            $clientIP = $this->extractClientIP($server[$header], $header, $trustedProxies);
+
+            if ($this->isValidPublicIP($clientIP)) {
+                return $clientIP;
+            }
+        }
+
+        return null;
+    }
+
+    private function parseList(string $value): array
+    {
+        if (trim($value) === '') {
+            return [];
+        }
+
+        return array_values(array_filter(
+            array_map('trim', explode(',', $value)),
+            static fn (string $entry): bool => $entry !== '',
+        ));
+    }
+
+    private function resolveHeaders(string $trustedHeaderEnv): array
+    {
+        $configured = $this->parseList($trustedHeaderEnv);
+        if ($configured === []) {
+            return $this->defaultProxyHeaders;
+        }
+
+        $headers = [];
+        foreach ($configured as $header) {
+            $normalized = strtoupper(str_replace('-', '_', $header));
+            if (!str_starts_with($normalized, 'HTTP_')) {
+                $normalized = 'HTTP_' . $normalized;
+            }
+            $headers[] = $normalized;
+        }
+
+        return array_values(array_unique($headers));
+    }
+
+    private function extractClientIP(string $headerValue, string $headerName, array $trustedProxies): string
+    {
+        if ($headerName === 'HTTP_X_FORWARDED_FOR') {
+            $ips = array_reverse(explode(',', $headerValue));
+            foreach ($ips as $ip) {
+                $ip = trim($ip);
+                if (filter_var($ip, FILTER_VALIDATE_IP) === false) {
+                    return '';
+                }
+                if (IpUtils::checkIp($ip, $trustedProxies)) {
+                    continue;
+                }
+
+                return $ip;
+            }
+
+            return '';
         }
 
         return trim($headerValue);

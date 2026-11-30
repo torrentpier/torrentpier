@@ -562,6 +562,9 @@ if ($mode) {
             break;
 
         case 'forum_order':
+            if (!TorrentPier\Http\Csrf::verify(request()->query->get(TorrentPier\Http\Csrf::FIELD))) {
+                bb_die('CSRF token mismatch.', 419);
+            }
             // Change order of forums
             $move = (int)request()->query->get('move', 0);
             $forum_id = (int)request()->query->get(POST_FORUM_URL, 0);
@@ -637,6 +640,9 @@ if ($mode) {
             break;
 
         case 'cat_order':
+            if (!TorrentPier\Http\Csrf::verify(request()->query->get(TorrentPier\Http\Csrf::FIELD))) {
+                bb_die('CSRF token mismatch.', 419);
+            }
             $move = (int)request()->query->get('move', 0);
             $cat_id = (int)request()->query->get(POST_CAT_URL, 0);
 
@@ -654,6 +660,9 @@ if ($mode) {
             break;
 
         case 'forum_sync':
+            if (!TorrentPier\Http\Csrf::verify(request()->query->get(TorrentPier\Http\Csrf::FIELD))) {
+                bb_die('CSRF token mismatch.', 419);
+            }
             TorrentPier\Legacy\Admin\Common::sync('forum', (int)request()->query->get(POST_FORUM_URL, 0));
             forum_tree(refresh: true);
             CACHE('bb_cache')->rm();
@@ -718,6 +727,8 @@ if (!$mode || $show_main_page) {
             'FORUMS_COUNT' => $total_forums,
         ]);
 
+        $csrfParam = '&amp;' . TorrentPier\Http\Csrf::FIELD . '=' . rawurlencode(TorrentPier\Http\Csrf::token());
+
         for ($i = 0; $i < $total_categories; $i++) {
             $cat_id = $category_rows[$i]['cat_id'];
 
@@ -730,8 +741,8 @@ if (!$mode || $show_main_page) {
 
                 'U_CAT_EDIT' => 'admin_forums.php?mode=editcat&amp;' . POST_CAT_URL . "={$cat_id}",
                 'U_CAT_DELETE' => 'admin_forums.php?mode=deletecat&amp;' . POST_CAT_URL . "={$cat_id}",
-                'U_CAT_MOVE_UP' => 'admin_forums.php?mode=cat_order&amp;move=-15&amp;' . POST_CAT_URL . "={$cat_id}",
-                'U_CAT_MOVE_DOWN' => 'admin_forums.php?mode=cat_order&amp;move=15&amp;' . POST_CAT_URL . "={$cat_id}",
+                'U_CAT_MOVE_UP' => 'admin_forums.php?mode=cat_order&amp;move=-15&amp;' . POST_CAT_URL . "={$cat_id}{$csrfParam}",
+                'U_CAT_MOVE_DOWN' => 'admin_forums.php?mode=cat_order&amp;move=15&amp;' . POST_CAT_URL . "={$cat_id}{$csrfParam}",
                 'U_VIEWCAT' => 'admin_forums.php?' . POST_CAT_URL . "={$cat_id}",
                 'U_CREATE_FORUM' => 'admin_forums.php?mode=addforum&amp;' . POST_CAT_URL . "={$cat_id}",
             ]);
@@ -763,9 +774,9 @@ if (!$mode || $show_main_page) {
                         'U_FORUM_EDIT' => 'admin_forums.php?mode=editforum&amp;' . POST_FORUM_URL . "={$forum_id}",
                         'U_FORUM_PERM' => 'admin_forumauth.php?' . POST_FORUM_URL . "={$forum_id}",
                         'U_FORUM_DELETE' => 'admin_forums.php?mode=deleteforum&amp;' . POST_FORUM_URL . "={$forum_id}",
-                        'U_FORUM_MOVE_UP' => 'admin_forums.php?mode=forum_order&amp;move=-15&amp;' . POST_FORUM_URL . "={$forum_id}&amp;" . POST_CAT_URL . "={$req_cat_id}",
-                        'U_FORUM_MOVE_DOWN' => 'admin_forums.php?mode=forum_order&amp;move=15&amp;' . POST_FORUM_URL . "={$forum_id}&amp;" . POST_CAT_URL . "={$req_cat_id}",
-                        'U_FORUM_RESYNC' => 'admin_forums.php?mode=forum_sync&amp;' . POST_FORUM_URL . "={$forum_id}",
+                        'U_FORUM_MOVE_UP' => 'admin_forums.php?mode=forum_order&amp;move=-15&amp;' . POST_FORUM_URL . "={$forum_id}&amp;" . POST_CAT_URL . "={$req_cat_id}{$csrfParam}",
+                        'U_FORUM_MOVE_DOWN' => 'admin_forums.php?mode=forum_order&amp;move=15&amp;' . POST_FORUM_URL . "={$forum_id}&amp;" . POST_CAT_URL . "={$req_cat_id}{$csrfParam}",
+                        'U_FORUM_RESYNC' => 'admin_forums.php?mode=forum_sync&amp;' . POST_FORUM_URL . "={$forum_id}{$csrfParam}",
                     ]);
                 }
             }

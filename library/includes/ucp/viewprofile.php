@@ -42,9 +42,9 @@ if (!$ranks = datastore()->get('ranks')) {
 $poster_rank = $rank_image = $rank_style = $rank_select = '';
 $user_rank = $profiledata['user_rank'];
 if ($user_rank && isset($ranks[$user_rank])) {
-    $rank_image = ($ranks[$user_rank]['rank_image']) ? '<img src="' . make_url($ranks[$user_rank]['rank_image']) . '" alt="" title="" border="0" />' : '';
-    $poster_rank = $ranks[$user_rank]['rank_title'];
-    $rank_style = $ranks[$user_rank]['rank_style'];
+    $rank_image = ($ranks[$user_rank]['rank_image']) ? '<img src="' . htmlCHR(make_url($ranks[$user_rank]['rank_image'])) . '" alt="" title="" border="0" />' : '';
+    $poster_rank = htmlCHR($ranks[$user_rank]['rank_title']);
+    $rank_style = htmlCHR($ranks[$user_rank]['rank_style']);
 }
 if (IS_ADMIN) {
     $rank_select = [__('NONE') => 0];
@@ -55,8 +55,8 @@ if (IS_ADMIN) {
 }
 
 if (bf($profiledata['user_opt'], 'user_opt', 'user_viewemail') || $profiledata['user_id'] == userdata('user_id') || IS_ADMIN) {
-    $email_uri = (config()->get('mail.board_email_form')) ? url()->memberEmail($profiledata['user_id'], $profiledata['username']) : 'mailto:' . $profiledata['user_email'];
-    $email = '<a class="editable" href="' . $email_uri . '">' . $profiledata['user_email'] . '</a>';
+    $email_uri = (config()->get('mail.board_email_form')) ? url()->memberEmail($profiledata['user_id'], $profiledata['username']) : 'mailto:' . htmlCHR($profiledata['user_email']);
+    $email = '<a class="editable" href="' . htmlCHR($email_uri) . '">' . htmlCHR($profiledata['user_email']) . '</a>';
 } else {
     $email = '';
 }
@@ -89,7 +89,7 @@ if ($banInfo = getBanInfo((int)$profiledata['user_id'])) {
     template()->assign_vars([
         'BAN_INFO' => [
             'IS_BANNED' => true,
-            'BAN_REASON' => IS_ADMIN ? $banInfo['ban_reason'] : '',
+            'BAN_REASON' => IS_ADMIN ? htmlCHR($banInfo['ban_reason']) : '',
         ],
     ]);
 }
@@ -109,7 +109,7 @@ template()->assign_vars([
     'PROFILE_USER_ID' => $profiledata['user_id'],
     'PROFILE_USER' => $profile_user_id,
     'USER_REGDATE' => bb_date($profiledata['user_regdate'], 'Y-m-d H:i', false),
-    'POSTER_RANK' => $poster_rank ? "<span class=\"{$rank_style}\">" . $poster_rank . '</span>' : __('USER'),
+    'POSTER_RANK' => $poster_rank ? '<span class="' . htmlCHR($rank_style) . '">' . htmlCHR($poster_rank) . '</span>' : __('USER'),
     'RANK_IMAGE' => $rank_image,
     'RANK_SELECT' => $rank_select,
     'POSTS' => $profiledata['user_posts'],

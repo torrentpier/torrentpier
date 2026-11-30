@@ -22,7 +22,7 @@ $mode = htmlspecialchars(request()->getString('mode'));
 
 if (request()->has('add')) {
     $mode = 'add';
-} elseif (request()->has('save')) {
+} elseif (request()->isPost() && request()->post->has('save')) {
     $mode = 'save';
 }
 
@@ -58,10 +58,10 @@ if ($mode != '') {
             'S_WORDS_ACTION' => 'admin_words.php',
             'S_HIDDEN_FIELDS' => $s_hidden_fields,
         ]);
-    } elseif ($mode == 'save') {
-        $word_id = request()->getInt('id');
-        $word = trim(request()->getString('word'));
-        $replacement = trim(request()->getString('replacement'));
+    } elseif ($mode == 'save' && request()->isPost()) {
+        $word_id = request()->post->getInt('id');
+        $word = trim(request()->post->getString('word'));
+        $replacement = trim(request()->post->getString('replacement'));
 
         if ($word == '' || $replacement == '') {
             bb_die(__('MUST_ENTER_WORD'), 400);
@@ -94,7 +94,8 @@ if ($mode != '') {
             bb_die(__('NO_WORD_SELECTED'), 400);
         }
 
-        if (request()->post->has('confirm')) {
+        if (request()->isPost() && request()->post->has('confirm')) {
+            $word_id = request()->post->getInt('id');
             $sql = 'DELETE FROM ' . BB_WORDS . " WHERE word_id = {$word_id}";
 
             if (!$result = DB()->sql_query($sql)) {

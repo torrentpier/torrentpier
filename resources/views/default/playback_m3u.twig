@@ -36,21 +36,21 @@
     <tbody>
     <tr class="{{ item.ROW_CLASS }} tCenter">
         <td>{{ item.ROW_NUMBER }}</td>
-        <td width="40%"><b>{{ item.TITLE }}</b>
-            <div id="ffprobe_{{ item.FILE_INDEX }}">
+        <td width="40%"><b>{{ item.TITLE|e }}</b>
+            <div id="ffprobe_{{ item.FILE_INDEX|e('html_attr') }}">
                 <hr/>
-                <input onclick="ajax.ffprobe_info({{ item.FILE_INDEX }}, {{ item.IS_AUDIO }});" type="button" value="{{ __('SHOW_MORE_INFORMATION_FILE') }}">
+                <input onclick="ajax.ffprobe_info(parseInt('{{ item.FILE_INDEX|e('js')|e('html_attr') }}', 10), {{ item.IS_AUDIO }});" type="button" value="{{ __('SHOW_MORE_INFORMATION_FILE') }}">
             </div>
         </td>
         <td>
-            <a href="#" onclick="return false;" class="copyElement" data-clipboard-text="{{ item.STREAM_LINK }}">{{ __('COPY_STREAM_LINK') }}</a>&nbsp;&middot;
+            <a href="#" onclick="return false;" class="copyElement" data-clipboard-text="{{ item.STREAM_LINK|e('html_attr') }}">{{ __('COPY_STREAM_LINK') }}</a>&nbsp;&middot;
             <a target="_blank" href="{{ item.M3U_DL_LINK }}">{{ __('DOWNLOAD_M3U_FILE') }}</a>
             <hr/>
             {% if item.IS_VALID %}
                 {% if item.IS_AUDIO %}
-                    <audio preload="none" src="{{ item.STREAM_LINK }}" controls></audio>
+                    <audio preload="none" src="{{ item.STREAM_LINK|e('html_attr') }}" controls></audio>
                 {% else %}
-                    <video preload="none" width="500" height="auto" src="{{ item.STREAM_LINK }}" controls></video>
+                    <video preload="none" width="500" height="auto" src="{{ item.STREAM_LINK|e('html_attr') }}" controls></video>
                 {% endif %}
             {% else %}
                 <span class="warnColor2">{{ __('M3U_NOT_SUPPORTED') }}</span>

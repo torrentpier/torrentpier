@@ -171,7 +171,7 @@ function show_edit_options ()
 			{% if t_item.STATUS == 2 %}<span class="topicMoved">{{ __('TOPIC_MOVED') }}</span>
 				{% elseif t_item.TYPE == 2 %}<span class="topicAnnounce">{{ __('TOPIC_ANNOUNCEMENT') }}</span>
 				{% elseif t_item.DL_CLASS %}<span class="{{ t_item.DL_CLASS }} iconDL">{{ __('TOPIC_DL') }}</span>
-				{% elseif t_item.ATTACH and not t.DL %}{{ TOPIC_ATTACH_ICON }}
+				{% elseif t_item.ATTACH and not t_item.DL %}{{ TOPIC_ATTACH_ICON }}
 			{% endif %}
 			{% if t_item.POLL %}<span class="topicPoll">{{ __('TOPIC_POLL') }}</span>{% endif %}
 			<a href="{{ url.topic(t_item.TOPIC_ID, t_item.TOPIC_TITLE) }}" class="topictitle"><span id="tid_{{ t_item.TOPIC_ID }}">{{ t_item.TOPIC_TITLE }}</span></a>

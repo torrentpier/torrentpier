@@ -41,9 +41,22 @@ class StopForumSpamProvider extends AbstractProvider implements UserProviderInte
                     'email' => $email,
                     'username' => $username,
                 ],
+                'http_errors' => false,
             ]);
 
+            $statusCode = $response->getStatusCode();
             $data = json_decode($response->getBody()->getContents(), true);
+
+            if ($statusCode !== 200 || !\is_array($data) || empty($data['success'])) {
+                return new ProviderResult(
+                    providerName: $this->getName(),
+                    decision: Decision::Allowed,
+                    reason: "SFS: API error (HTTP {$statusCode})",
+                    confidence: 0.0,
+                    responseTimeMs: (microtime(true) - $start) * 1000,
+                );
+            }
+
             $maxConfidence = 0.0;
             $matchedField = '';
 

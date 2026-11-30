@@ -26,7 +26,14 @@ class Moderation
     public static function changeStatus(int $topicId, int $newStatus): void
     {
         $torrent = self::getTorrentInfo($topicId);
-        self::checkAuth($torrent['forum_id'], $torrent['topic_poster']);
+
+        if (!IS_ADMIN && empty(auth(AUTH_MOD, (int)$torrent['forum_id'], userdata())['auth_mod'])) {
+            bb_die(__('NOT_MODERATOR'));
+        }
+
+        if ($newStatus == TOR_CLOSED_CPHOLD && !IS_ADMIN) {
+            bb_die(__('NOT_ADMIN'));
+        }
 
         DB()->table(BB_BT_TORRENTS)
             ->where('topic_id', $topicId)
@@ -45,9 +52,9 @@ class Moderation
      */
     public static function changeType(int $topicId, int $torType): void
     {
-        self::getTorrentInfo($topicId); // validates topic exists
+        $torrent = self::getTorrentInfo($topicId);
 
-        if (!IS_AM) {
+        if (!IS_ADMIN && empty(auth(AUTH_MOD, (int)$torrent['forum_id'], userdata())['auth_mod'])) {
             bb_die(__('ONLY_FOR_MOD'));
         }
 

@@ -30,14 +30,14 @@ class Attachment
      */
     public static function store(int $topicId, array $fileData, bool $torrentRegistered = false): array
     {
-        if ($torrentRegistered) {
-            Registry::unregister($topicId);
-        }
-
         $upload = new Upload;
 
         if (!$upload->init(config()->getSection('tracker.attach'), $fileData)) {
             return ['success' => false, 'error' => implode('<br />', $upload->errors), 'ext_id' => null];
+        }
+
+        if ($torrentRegistered) {
+            Registry::unregister($topicId);
         }
 
         if (!$upload->store('attach', ['topic_id' => $topicId])) {
@@ -73,8 +73,12 @@ class Attachment
             Registry::unregister($topicId);
         }
 
-        // Delete a physical file
-        $attachPath = self::getPath($topicId);
+        if (config()->get('services.torrserver.enabled')) {
+            $torrServer = new TorrServerAPI;
+            $torrServer->removeM3U($topicId);
+        }
+
+        $attachPath = self::getPath($topicId, $row?->attach_ext_id ?: null);
         if (files()->isFile($attachPath)) {
             files()->delete($attachPath);
         }

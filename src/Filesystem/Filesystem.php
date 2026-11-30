@@ -115,17 +115,26 @@ readonly class Filesystem
         $this->ensureDirectoryExists(\dirname($path));
 
         if ($lock) {
-            $fp = fopen($path, 'wb');
+            $fp = fopen($path, 'cb');
             if (!$fp) {
                 return false;
             }
 
-            flock($fp, LOCK_EX);
-            $bytes = fwrite($fp, $content);
-            flock($fp, LOCK_UN);
-            fclose($fp);
+            try {
+                if (!flock($fp, LOCK_EX)) {
+                    return false;
+                }
 
-            return $bytes;
+                ftruncate($fp, 0);
+                rewind($fp);
+                $bytes = fwrite($fp, $content);
+                fflush($fp);
+                flock($fp, LOCK_UN);
+
+                return $bytes;
+            } finally {
+                fclose($fp);
+            }
         }
 
         $result = $this->fs->put($path, $content);
@@ -136,17 +145,19 @@ readonly class Filesystem
     /**
      * Ensure a directory exists with proper permissions (uses umask(0)).
      */
-    public function ensureDirectoryExists(string $path, int $mode = 0777): bool
+    public function ensureDirectoryExists(string $path, int $mode = 0775): bool
     {
         if ($this->fs->isDirectory($path)) {
             return $path !== '.' && $path !== '..' && $this->fs->isWritable($path);
         }
 
         $oldUmask = umask(0);
-        $result = $this->ensureParentAndCreate($path, $mode);
-        umask($oldUmask);
 
-        return $result;
+        try {
+            return $this->ensureParentAndCreate($path, $mode);
+        } finally {
+            umask($oldUmask);
+        }
     }
 
     private function appendWithLock(string $path, string $content, bool $lock): int|false
@@ -178,6 +189,10 @@ readonly class Filesystem
         }
 
         $parent = \dirname($path);
+        if ($parent === $path) {
+            return false;
+        }
+
         if (!$this->ensureParentAndCreate($parent, $mode)) {
             return false;
         }

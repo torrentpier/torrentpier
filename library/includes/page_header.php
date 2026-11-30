@@ -36,7 +36,7 @@ if (defined('SHOW_ONLINE') && SHOW_ONLINE) {
         'cnt' => '',
     ];
 
-    if (defined('IS_GUEST') && !(IS_GUEST || IS_USER)) {
+    if (defined('IS_AM') && IS_AM) {
         template()->assign_var('SHOW_ONLINE_LIST');
 
         if (!${$online_list} = CACHE('bb_cache')->get($online_list)) {
@@ -123,7 +123,7 @@ template()->assign_vars([
     })(),
 
     'INCLUDE_BBCODE_JS' => (bool)page_cfg('include_bbcode_js'),
-    'USER_OPTIONS_JS' => IS_GUEST ? '{}' : json_encode(user()->opt_js, JSON_THROW_ON_ERROR),
+    'USER_OPTIONS_JS' => IS_GUEST ? '{}' : json_encode(user()->opt_js, JSON_THROW_ON_ERROR | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT),
 
     'USE_TABLESORTER' => (bool)page_cfg('use_tablesorter'),
     'ALLOW_ROBOTS' => !config()->get('board_disable') && (page_cfg('allow_robots') ?? true),

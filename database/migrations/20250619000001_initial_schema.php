@@ -400,7 +400,7 @@ class InitialSchema extends AbstractMigration
             ->addColumn('comment', 'string', ['limit' => 255, 'default' => '', 'null' => false])
             ->addColumn('extension', 'string', ['limit' => 100, 'default' => '', 'null' => false])
             ->addColumn('mimetype', 'string', ['limit' => 100, 'default' => '', 'null' => false])
-            ->addColumn('filesize', 'integer', ['limit' => 20, 'default' => 0, 'null' => false])
+            ->addColumn('filesize', 'biginteger', ['default' => 0, 'null' => false])
             ->addColumn('filetime', 'integer', ['default' => 0, 'null' => false]) // INT(11) - using default Phinx INT
             ->addColumn('thumbnail', 'boolean', ['default' => false, 'null' => false])
             ->addColumn('tracker_status', 'boolean', ['default' => false, 'null' => false])
@@ -435,7 +435,7 @@ class InitialSchema extends AbstractMigration
             ->addColumn('allow_group', 'boolean', ['default' => false, 'null' => false])
             ->addColumn('download_mode', 'integer', ['limit' => 255, 'signed' => false, 'default' => 1, 'null' => false]) // TINYINT UNSIGNED
             ->addColumn('upload_icon', 'string', ['limit' => 100, 'default' => '', 'null' => false])
-            ->addColumn('max_filesize', 'integer', ['limit' => 20, 'default' => 0, 'null' => false])
+            ->addColumn('max_filesize', 'biginteger', ['default' => 0, 'null' => false])
             ->addColumn('forum_permissions', 'text', ['null' => false])
             ->create();
     }

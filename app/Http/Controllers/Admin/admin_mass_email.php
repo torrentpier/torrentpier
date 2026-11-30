@@ -20,15 +20,15 @@ if (!config()->get('mail.enabled')) {
 
 set_time_limit(1200);
 
-$subject = trim(request()->getString('subject'));
-$message = request()->getString('message');
-$group_id = request()->getInt(POST_GROUPS_URL);
-$reply_to = request()->getString('reply_to', config()->get('mail.addresses.board'));
-$message_type = request()->getString('message_type');
+$subject = trim(request()->post->getString('subject'));
+$message = request()->post->getString('message');
+$group_id = request()->post->getInt(POST_GROUPS_URL);
+$reply_to = request()->post->getString('reply_to', config()->get('mail.addresses.board'));
+$message_type = request()->post->getString('message_type');
 
 $errors = $user_id_sql = [];
 
-if (request()->has('submit')) {
+if (request()->isPost() && request()->post->has('submit')) {
     if (!$subject) {
         $errors[] = __('EMPTY_SUBJECT');
     }
@@ -92,9 +92,9 @@ foreach (DB()->fetch_rowset($sql) as $row) {
 }
 
 template()->assign_vars([
-    'MESSAGE' => $message,
-    'SUBJECT' => $subject,
-    'REPLY_TO' => $reply_to,
+    'MESSAGE' => htmlCHR($message),
+    'SUBJECT' => htmlCHR($subject),
+    'REPLY_TO' => htmlCHR($reply_to),
 
     'ERROR_MESSAGE' => $errors ? implode('<br />', array_unique($errors)) : '',
 

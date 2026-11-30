@@ -42,11 +42,11 @@ class Censor
      */
     public function censorString(string $word): string
     {
-        if (!$this->isEnabled()) {
+        if (!$this->isEnabled() || empty($this->words)) {
             return $word;
         }
 
-        return preg_replace($this->words, $this->replacements, $word);
+        return preg_replace($this->words, $this->replacements, $word) ?? $word;
     }
 
     /**
@@ -72,8 +72,13 @@ class Censor
      */
     public function addWord(string $word, string $replacement): void
     {
-        $this->words[] = '#(?<![\p{Nd}\p{L}_])(' . str_replace('\*', '[\p{Nd}\p{L}_]*?', preg_quote($word, '#')) . ')(?![\p{Nd}\p{L}_])#iu';
-        $this->replacements[] = $replacement;
+        $normalized = preg_replace('/\*+/', '*', $word) ?? $word;
+        if ($normalized === '') {
+            return;
+        }
+
+        $this->words[] = '#(?<![\p{Nd}\p{L}_])(' . str_replace('\*', '[\p{Nd}\p{L}_]*?', preg_quote($normalized, '#')) . ')(?![\p{Nd}\p{L}_])#iu';
+        $this->replacements[] = str_replace(['\\', '$'], ['\\\\', '\\$'], $replacement);
     }
 
     /**
@@ -100,8 +105,7 @@ class Censor
         }
 
         foreach ($censoredWords as $word) {
-            $this->words[] = '#(?<![\p{Nd}\p{L}_])(' . str_replace('\*', '[\p{Nd}\p{L}_]*?', preg_quote($word['word'], '#')) . ')(?![\p{Nd}\p{L}_])#iu';
-            $this->replacements[] = $word['replacement'];
+            $this->addWord((string)($word['word'] ?? ''), (string)($word['replacement'] ?? ''));
         }
     }
 }

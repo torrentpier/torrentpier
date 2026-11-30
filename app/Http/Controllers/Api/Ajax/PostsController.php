@@ -39,7 +39,7 @@ class PostsController
     {
         $body = $request->getParsedBody() ?? [];
 
-        if (!isset($body['type'])) {
+        if (!isset($body['type']) || !\is_string($body['type'])) {
             return $this->error('empty type');
         }
 
@@ -49,29 +49,14 @@ class PostsController
         $post = null;
         $isAuth = null;
 
-        if (isset($body['post_id'])) {
-            $postId = (int)$body['post_id'];
-            $post = DB()->fetch_row('SELECT
-                    t.topic_id, t.topic_title, t.topic_status, t.topic_first_post_id, t.topic_last_post_id, t.forum_id,
-                    p.post_id, p.poster_id, p.post_time, p.post_username, p.post_anonymous,
-                    pt.post_text,
-                    f.allow_anonymous
-                FROM ' . BB_TOPICS . ' t, ' . BB_FORUMS . ' f, ' . BB_POSTS . ' p, ' . BB_POSTS_TEXT . " pt
-                WHERE p.post_id = {$postId}
-                    AND t.topic_id = p.topic_id
-                    AND f.forum_id = t.forum_id
-                    AND p.post_id  = pt.post_id
-                LIMIT 1");
+        if ($type === 'view_message') {
+            return $this->handleViewMessage($body);
+        }
 
-            if (!$post) {
-                return $this->error(__('TOPIC_POST_NOT_EXIST'));
+        if ($type === 'add') {
+            if (!isset($body['topic_id']) || !is_numeric($body['topic_id'])) {
+                return $this->error(__('INVALID_TOPIC_ID'));
             }
-
-            $isAuth = auth(AUTH_ALL, $post['forum_id'], userdata());
-            if ($post['topic_status'] == TOPIC_LOCKED && !$isAuth['auth_mod']) {
-                return $this->error(__('TOPIC_LOCKED'));
-            }
-        } elseif (isset($body['topic_id'])) {
             $topicId = (int)$body['topic_id'];
             $post = DB()->fetch_row('SELECT t.topic_id, t.topic_title, t.topic_status, t.forum_id, f.allow_anonymous
                 FROM ' . BB_TOPICS . ' t
@@ -84,15 +69,44 @@ class PostsController
             }
 
             $isAuth = auth(AUTH_ALL, $post['forum_id'], userdata());
+
+            return $this->handleAdd($body, $post, $topicId, $isAuth);
+        }
+
+        if (!\in_array($type, ['delete', 'reply', 'edit', 'editor'], true)) {
+            return $this->error('empty type');
+        }
+
+        if (!isset($body['post_id']) || !is_numeric($body['post_id'])) {
+            return $this->error(__('TOPIC_POST_NOT_EXIST'));
+        }
+
+        $postId = (int)$body['post_id'];
+        $post = DB()->fetch_row('SELECT
+                t.topic_id, t.topic_title, t.topic_status, t.topic_first_post_id, t.topic_last_post_id, t.forum_id,
+                p.post_id, p.poster_id, p.post_time, p.post_username, p.post_anonymous,
+                pt.post_text,
+                f.allow_anonymous
+            FROM ' . BB_TOPICS . ' t, ' . BB_FORUMS . ' f, ' . BB_POSTS . ' p, ' . BB_POSTS_TEXT . " pt
+            WHERE p.post_id = {$postId}
+                AND t.topic_id = p.topic_id
+                AND f.forum_id = t.forum_id
+                AND p.post_id  = pt.post_id
+            LIMIT 1");
+
+        if (!$post) {
+            return $this->error(__('TOPIC_POST_NOT_EXIST'));
+        }
+
+        $isAuth = auth(AUTH_ALL, $post['forum_id'], userdata());
+        if ($post['topic_status'] == TOPIC_LOCKED && !$isAuth['auth_mod']) {
+            return $this->error(__('TOPIC_LOCKED'));
         }
 
         return match ($type) {
             'delete' => $this->handleDelete($body, $post, $postId, $isAuth),
             'reply' => $this->handleReply($post, $postId, $isAuth),
-            'view_message' => $this->handleViewMessage($body),
             'edit', 'editor' => $this->handleEdit($body, $post, $postId, $isAuth, $type),
-            'add' => $this->handleAdd($body, $post, $topicId, $isAuth),
-            default => $this->error('empty type'),
         };
     }
 
@@ -143,10 +157,8 @@ class PostsController
         }
         $message = '[quote="' . $quoteUsername . '"][qpost=' . $post['post_id'] . ']' . $post['post_text'] . "[/quote]\r";
 
-        // Hide user passkey
-        $message = preg_replace('#(?<=[?&;]' . config()->get('tracker.passkey_key') . '=)[a-zA-Z0-9]#', 'passkey', $message);
-        // Hide sid
-        $message = preg_replace('#(?<=[?&;]sid=)[a-zA-Z0-9]#', 'sid', $message);
+        $message = preg_replace('#(?<=[?&;]' . preg_quote((string)config()->get('tracker.passkey_key'), '#') . '=)[a-zA-Z0-9]+#', 'passkey', $message);
+        $message = preg_replace('#(?<=[?&;]sid=)[a-zA-Z0-9]+#', 'sid', $message);
 
         $message = censor()->censorString($message);
 
@@ -193,7 +205,7 @@ class PostsController
             return $this->error(__('POST_EDIT_CANNOT'));
         }
 
-        if ($post['poster_id'] == userdata('user_id')) {
+        if (Guard::isAuthor($post['poster_id'])) {
             if (!$isAuth['auth_edit']) {
                 return $this->error(\sprintf(__('SORRY_AUTH_EDIT'), strip_tags($isAuth['auth_edit_type'])));
             }
@@ -268,9 +280,10 @@ class PostsController
      */
     private function handleEditorForm(array $post, int $postId): ResponseInterface
     {
-        $hiddenForm = '<input type="hidden" name="mode" value="editpost" />';
+        $hiddenForm = csrf_field();
+        $hiddenForm .= '<input type="hidden" name="mode" value="editpost" />';
         $hiddenForm .= '<input type="hidden" name="' . POST_POST_URL . '" value="' . $postId . '" />';
-        $hiddenForm .= '<input type="hidden" name="subject" value="' . $post['topic_title'] . '" />';
+        $hiddenForm .= '<input type="hidden" name="subject" value="' . htmlCHR($post['topic_title']) . '" />';
 
         $text = '
             <form action="' . POSTING_URL . '" method="post" name="post">
@@ -342,8 +355,10 @@ class PostsController
 
         $message = (string)($body['message'] ?? '');
         $message = $this->bbcode->prepareMessage($message);
+        if ($message === '') {
+            return $this->error(__('EMPTY_MESSAGE'));
+        }
 
-        // Flood control
         $whereSql = IS_GUEST ? "p.poster_ip = '" . USER_IP . "'" : 'p.poster_id = ' . userdata('user_id');
         $sql = 'SELECT MAX(p.post_time) AS last_post_time FROM ' . BB_POSTS . " p WHERE $whereSql";
         $row = DB()->fetch_row($sql);
@@ -356,7 +371,6 @@ class PostsController
             }
         }
 
-        // Double Post Control
         if (!empty($row['last_post_time']) && !IS_AM) {
             $sql = '
                 SELECT pt.post_text
@@ -368,8 +382,7 @@ class PostsController
             ';
 
             if ($lastRow = DB()->fetch_row($sql)) {
-                $lastMsg = DB()->escape($lastRow['post_text']);
-                if ($lastMsg == $message) {
+                if ($lastRow['post_text'] === $message) {
                     return $this->error(__('DOUBLE_POST_ERROR'));
                 }
             }

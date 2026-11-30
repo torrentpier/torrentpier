@@ -394,13 +394,35 @@ if (($delete || $mode == 'delete') && !$confirm) {
             $subject = request()->post->has('subject') ? clean_title(request()->post->get('subject')) : '';
             $message = request()->post->has('message') ? bbcode()->prepareMessage(request()->post->get('message')) : '';
             $poster_rg_raw = request()->post->getInt('poster_rg', -1);
-            $attach_rg_sig = (request()->post->has('attach_rg_sig') && $poster_rg_raw != -1) ? 1 : 0;
-            $poster_rg_id = ($poster_rg_raw != -1) ? $poster_rg_raw : 0;
+            $poster_rg_id = ($poster_rg_raw > 0) ? $poster_rg_raw : 0;
+            if ($poster_rg_id > 0) {
+                $rgOwnerId = ($mode === 'editpost' && $is_auth['auth_mod'] && !empty($post_info['poster_id']))
+                    ? (int)$post_info['poster_id']
+                    : (int)userdata('user_id');
+                $rgValid = DB()->fetch_row('
+                    SELECT g.group_id
+                    FROM ' . BB_GROUPS . ' g
+                    LEFT JOIN ' . BB_USER_GROUP . " ug ON (ug.group_id = g.group_id AND ug.user_id = {$rgOwnerId} AND ug.user_pending = 0)
+                    WHERE g.group_id = {$poster_rg_id}
+                        AND g.release_group = 1
+                        AND (ug.user_id IS NOT NULL OR g.group_moderator = {$rgOwnerId})
+                    LIMIT 1
+                ");
+                if (!$rgValid) {
+                    $poster_rg_id = 0;
+                }
+            }
+            $attach_rg_sig = (request()->post->has('attach_rg_sig') && $poster_rg_id > 0) ? 1 : 0;
 
             TorrentPier\Legacy\Post::prepare_post($mode, $post_data, $error_msg, $username, $subject, $message);
 
             if (!$error_msg) {
-                $topic_type = (isset($post_data['topic_type']) && $topic_type != $post_data['topic_type'] && !$is_auth['auth_sticky'] && !$is_auth['auth_announce']) ? $post_data['topic_type'] : $topic_type;
+                $fallback_type = $post_data['topic_type'] ?? POST_NORMAL;
+                if ($topic_type == POST_STICKY && !$is_auth['auth_sticky']) {
+                    $topic_type = $fallback_type;
+                } elseif ($topic_type == POST_ANNOUNCE && !$is_auth['auth_announce']) {
+                    $topic_type = $fallback_type;
+                }
 
                 TorrentPier\Legacy\Post::submit_post($mode, $post_data, $return_message, $return_meta, $forum_id, $topic_id, $post_id, $topic_type, DB()->escape($username), DB()->escape($subject), DB()->escape($message), $update_post_time, $poster_rg_id, $attach_rg_sig, (int)$robots_indexing, (bool)$post_info['allow_reg_tracker'], (bool)$is_auth['auth_mod'], (int)$anonymous_mode);
 

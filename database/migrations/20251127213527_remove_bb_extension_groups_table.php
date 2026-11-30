@@ -11,7 +11,9 @@ final class RemoveBbExtensionGroupsTable extends AbstractMigration
      */
     public function up(): void
     {
-        $this->table('bb_extension_groups')->drop()->save();
+        if ($this->hasTable('bb_extension_groups')) {
+            $this->table('bb_extension_groups')->drop()->save();
+        }
     }
 
     /**
@@ -32,7 +34,7 @@ final class RemoveBbExtensionGroupsTable extends AbstractMigration
             ->addColumn('allow_group', 'boolean', ['default' => false, 'null' => false])
             ->addColumn('download_mode', 'integer', ['limit' => 255, 'signed' => false, 'default' => 1, 'null' => false])
             ->addColumn('upload_icon', 'string', ['limit' => 100, 'default' => '', 'null' => false])
-            ->addColumn('max_filesize', 'integer', ['limit' => 20, 'default' => 0, 'null' => false])
+            ->addColumn('max_filesize', 'biginteger', ['default' => 0, 'null' => false])
             ->addColumn('forum_permissions', 'text', ['null' => false])
             ->create();
 
